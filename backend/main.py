@@ -36,6 +36,7 @@ from . import media
 from . import projects as projects_mod
 from . import ads
 from . import reverse as reverse_mod
+from . import ad_rank
 from .agents import AGENTS, JARVIS, all_agents, compose_custom_system, SPECIALIST_FOOTER as _SPECIALIST_FOOTER
 from .orchestrator import Orchestrator, get_model, set_model, thinking_kwargs
 
@@ -4159,6 +4160,65 @@ async def fb_onboard_confirm(p: dict) -> dict:
         added_pg.append(pg.get("name") or pid)
     _FB_ONBOARD.pop(p.get("oid"), None)
     return {"ok": True, "accounts": added_acc, "pages": added_pg, "errors": errors}
+
+
+# --- Meta connection summary + ad ranking ------------------------------------
+@app.get("/api/meta/connection")
+async def meta_connection() -> dict:
+    """What's connected right now (for the 'การเชื่อมต่อกับ Meta' card)."""
+    accs = db.ads_list_accounts("meta")
+    pages = db.fb_pages_list()
+    return {"limits": _fb_limits(),
+            "accounts": [{"id": a["id"], "label": a["label"], "ad_account_id": a["ad_account_id"]} for a in accs],
+            "pages": [{"page_id": pg["page_id"], "name": pg["name"]} for pg in pages],
+            "has_app": bool(_fb_ads_creds()[0])}
+
+
+def _rank_account(acc_id) -> Optional[dict]:
+    accs = db.ads_list_accounts("meta")
+    if acc_id:
+        return next((a for a in accs if str(a["id"]) == str(acc_id)), None)
+    return accs[0] if accs else None
+
+
+@app.get("/api/ads/rank")
+async def ads_rank(account: str = "", preset: str = "last_7d", goal: str = "auto") -> dict:
+    import asyncio
+    acc = _rank_account(account)
+    if not acc:
+        return {"error": "ยังไม่ได้เชื่อมบัญชีโฆษณา — ไปที่ Ads Manager แล้วกด เชื่อมต่อ Facebook"}
+    try:
+        rows = await asyncio.to_thread(ad_rank.fetch_ad_insights, acc["token"], acc["ad_account_id"], preset)
+    except Exception as exc:
+        return {"error": "ดึงข้อมูลโฆษณาไม่สำเร็จ: " + _friendly_err(exc)}
+    ads_ = ad_rank.normalize(rows, goal)
+    out = ad_rank.rank(ads_)
+    out.update({"account": {"id": acc["id"], "label": acc["label"], "ad_account_id": acc["ad_account_id"]},
+                "goal": goal, "goal_label": ad_rank.GOAL_LABEL.get(goal, goal), "preset": preset})
+    return out
+
+
+@app.post("/api/ads/rank/ai")
+async def ads_rank_ai(p: dict) -> dict:
+    """AI Advisor: short Thai action plan from the ranking the user is looking at."""
+    data = p.get("rank") or {}
+    slim = {k: [{f: a.get(f) for f in ("name", "campaign", "spend", "results", "cost_per_result",
+                                       "ctr", "cpm", "frequency", "roas")} for a in (data.get(k) or [])]
+            for k in ("top", "bottom", "rising", "growth")}
+    slim["benchmark"] = data.get("benchmark")
+    slim["goal"] = data.get("goal_label")
+    if not any(slim[k] for k in ("top", "bottom", "rising", "growth")):
+        return {"error": "ยังไม่มีข้อมูลโฆษณาให้สรุป"}
+    prompt = ("คุณคือที่ปรึกษายิงแอด Facebook. นี่คือผลจัดอันดับโฆษณาของผู้ใช้ (ตัวเลขจริงจาก Meta):\n"
+              f"{json.dumps(slim, ensure_ascii=False)}\n\n"
+              "สรุปเป็นภาษาไทย กระชับ เป็น Markdown: 1) ภาพรวม 2 บรรทัด 2) ควรเพิ่มงบตัวไหน เท่าไร "
+              "3) ควรปิด/แก้ตัวไหน และแก้อะไร 4) ไอเดียครีเอทีฟถัดไปจากตัวที่ชนะ. "
+              "อ้างอิงตัวเลขจริง ห้ามแต่งตัวเลข ไม่เกิน 200 คำ")
+    try:
+        txt = await _claude_text("marketing", model_for_agent("marketing"), prompt, 3000)
+    except Exception as exc:
+        return {"error": _friendly_err(exc)}
+    return {"ok": True, "text": txt}
 
 
 def _ads_shared_token() -> str:

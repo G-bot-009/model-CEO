@@ -203,6 +203,12 @@
   @media (max-width:820px){ .console-2 { grid-template-columns:1fr; } }
 
   /* ---------- modals ---------- */
+  /* product tour — colours in CSS (not inline) so the light theme overrides don't touch them */
+  #tourTip { position:absolute; width:min(440px,calc(100vw - 32px)); background:#111827; color:#e5e7eb; border:1px solid #374151; border-radius:16px; padding:18px 18px 14px; box-shadow:0 20px 60px rgba(0,0,0,.5); transition:top .25s ease,left .25s ease; }
+  #tourStep { font-size:12px; font-weight:800; color:#fbbf24; letter-spacing:.04em; }
+  #tourTitle { font-size:18px; font-weight:800; color:#f9fafb; margin:4px 0 8px; }
+  #tourText { font-size:14px; line-height:1.65; color:#d1d5db; }
+  #tourText b { color:#f9fafb; }
   .modal-overlay { position:fixed; inset:0; background:rgba(2,6,18,.7); display:flex; align-items:center; justify-content:center; z-index:90; }
   .modal-overlay[hidden] { display:none; }
   .modal { width:min(460px,92vw); max-height:90vh; overflow:auto; background:#fbf7ee; color:#1f2937; border-radius:16px; box-shadow:0 30px 80px rgba(0,0,0,.55); }
@@ -524,6 +530,7 @@
           <span class="caret" id="adsCaret">▸</span>
         </div>
         <div class="submenu" id="adsSub">
+          <div class="menu-item submenu-item" data-view="adrank"><span class="ico">🏆</span><span class="label">จัดอันดับโฆษณา</span></div>
           <div class="menu-item submenu-item" data-view="adlibrary"><span class="ico">🔎</span><span class="label">Ad Library</span></div>
           <div class="menu-item submenu-item" data-view="autopost"><span class="ico">📲</span><span class="label">Auto Post Facebook</span></div>
         </div>
@@ -548,6 +555,7 @@
       <div class="pill"><span class="conn-dot" id="connDot"></span><span id="clock">--:--:--</span></div>
       <div class="icon-btn" id="bell">🔔<span class="badge" id="bellBadge" style="display:none">0</span></div>
       <div class="icon-btn" id="themeToggle" title="สลับโหมดกลางวัน/กลางคืน">🌙</div>
+      <div class="icon-btn" id="tourBtn" title="ทัวร์แนะนำการใช้งาน">🧭</div>
       <div class="icon-btn" id="gear" title="ตั้งค่า">⚙️</div>
       <div id="gearMenu" class="gear-menu" hidden>
         <div class="gear-item" data-view="tokens">🪙 Token Usage</div>
@@ -1432,6 +1440,31 @@
         </div>
       </section>
 
+      <!-- AD RANKING -->
+      <section class="view" id="view-adrank">
+        <h2 style="color:#fff;margin:0 0 6px">🏆 จัดอันดับโฆษณา</h2>
+        <p style="color:#94a3b8;font-size:13px;margin:0 0 12px">จัดอันดับโฆษณาตามเป้าหมายที่คุณยิง จากตัวเลขจริงในบัญชีของคุณ — รู้ทันทีว่าตัวไหนควรเพิ่มงบ ตัวไหนควรปิด</p>
+        <div id="metaCardRank"></div>
+        <div class="panel" id="arControls">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <select id="arAccount" class="numfld" style="width:auto;margin:0"></select>
+            <select id="arPreset" class="numfld" style="width:auto;margin:0">
+              <option value="last_7d">7 วันล่าสุด</option><option value="last_14d">14 วันล่าสุด</option>
+              <option value="last_30d">30 วันล่าสุด</option><option value="this_month">เดือนนี้</option>
+              <option value="last_month">เดือนที่แล้ว</option><option value="maximum">ทั้งหมด</option>
+            </select>
+            <button class="qbtn" id="arLoad" style="background:#4f46e5;color:#fff;padding:9px 16px">🔄 ดึงข้อมูล</button>
+            <span style="flex:1"></span>
+            <button class="qbtn" id="arAI" style="background:#7c3aed;color:#fff;padding:9px 16px">✨ AI Advisor สรุปให้</button>
+          </div>
+          <div style="font-size:12px;color:#94a3b8;margin:10px 0 4px">เป้าหมายที่ยิง (นับอะไรเป็น "ผลลัพธ์")</div>
+          <div id="arGoals" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+        </div>
+        <div id="arAIOut"></div>
+        <div id="arTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
+        <div id="arBody"><div class="panel" style="color:#94a3b8;font-size:13px">กด 🔄 ดึงข้อมูล เพื่อเริ่มจัดอันดับ</div></div>
+      </section>
+
       <!-- REVERSE ENGINEER -->
       <section class="view" id="view-reverse">
         <h2 style="color:#fff;margin:0 0 6px">🧩 Reverse Engineer</h2>
@@ -1778,6 +1811,7 @@
 
       <!-- ADS MANAGER -->
       <section class="view" id="view-ads">
+        <div id="metaCardAds"></div>
         <details class="panel" style="border:1px solid #4f46e5">
           <summary style="cursor:pointer;font-weight:800;color:#a5b4fc;font-size:15px;list-style:none">📖 คู่มือ Ads Manager — ความสามารถ + วิธีใช้ (กดเปิด)</summary>
           <div style="margin-top:12px;color:#cbd5e1;font-size:13px;line-height:1.75">
@@ -1952,6 +1986,23 @@
   <div class="modal">
     <div class="mh"><span id="genTitle">เพิ่ม</span> <span style="cursor:pointer" data-close="genModal">✕</span></div>
     <div class="mb" id="genBody"></div>
+  </div>
+</div>
+
+<!-- Product tour (spotlight + tooltip) -->
+<div id="tourLayer" hidden style="position:fixed;inset:0;z-index:300">
+  <div id="tourBlock" style="position:absolute;inset:0"></div>
+  <div id="tourHole" style="position:absolute;border-radius:14px;border:2px solid #fbbf24;box-shadow:0 0 0 9999px rgba(2,6,18,.72),0 0 24px rgba(251,191,36,.45);transition:all .25s ease;pointer-events:none"></div>
+  <div id="tourTip" role="dialog" aria-live="polite">
+    <div id="tourStep"></div>
+    <div id="tourTitle"></div>
+    <div id="tourText"></div>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:14px">
+      <div id="tourDots" style="display:flex;gap:5px;flex:1"></div>
+      <button id="tourSkip" style="background:none;border:none;color:#9ca3af;cursor:pointer;font-size:13px;padding:8px">ข้าม</button>
+      <button id="tourPrev" style="background:#1f2937;border:1px solid #374151;color:#e5e7eb;border-radius:10px;padding:8px 14px;cursor:pointer;font-weight:700;font-size:13px">ย้อนกลับ</button>
+      <button id="tourNext" style="background:linear-gradient(180deg,#fcd34d,#d4a017);border:none;color:#111827;border-radius:10px;padding:8px 16px;cursor:pointer;font-weight:800;font-size:13px">ถัดไป</button>
+    </div>
   </div>
 </div>
 
@@ -5909,9 +5960,9 @@ async function biOpen(pid){
 function showView(v) {
   document.querySelectorAll(".view").forEach(s => s.classList.toggle("active", s.id==="view-"+v));
   document.querySelectorAll(".menu-item").forEach(m => m.classList.toggle("active", m.dataset.view===v));
-  if (["ads","adlibrary","autopost"].includes(v)) $("adsGroup") && $("adsGroup").classList.add("open");
+  if (["ads","adlibrary","autopost","adrank"].includes(v)) $("adsGroup") && $("adsGroup").classList.add("open");
   if (["music","imageai","veo","editor","model3d"].includes(v)) $("studioGroup") && $("studioGroup").classList.add("open");
-  $("topTitle").textContent = { dashboard:"Dashboard", console:"CEO Console", jarvis:"Jarvis", agents:"Agents", agent:"รายงานเอเจนต์", tasks:"Tasks", connectors:"Connectors", social:"Social", inbox:"Social Inbox", automation:"Automation", tradebot:"บอทเทรด", content:"โรงงานคอนเทนต์", reverse:"Reverse Engineer", music:"Music AI", imageai:"Image AI", bio:"Bio Link Page", ads:"Ads Manager", projects:"โปรเจกต์", history:"History", tokens:"Token Usage", admin:"Admin Usage", n8n:"n8n Automations", settings:"Settings" }[v] || v;
+  $("topTitle").textContent = { dashboard:"Dashboard", console:"CEO Console", jarvis:"Jarvis", agents:"Agents", agent:"รายงานเอเจนต์", tasks:"Tasks", connectors:"Connectors", social:"Social", inbox:"Social Inbox", automation:"Automation", tradebot:"บอทเทรด", content:"โรงงานคอนเทนต์", reverse:"Reverse Engineer", adrank:"จัดอันดับโฆษณา", music:"Music AI", imageai:"Image AI", bio:"Bio Link Page", ads:"Ads Manager", projects:"โปรเจกต์", history:"History", tokens:"Token Usage", admin:"Admin Usage", n8n:"n8n Automations", settings:"Settings" }[v] || v;
   if (v === "console") { loadConsole(); refreshPause(); }
   if (v === "jarvis") loadJarvis();
   if (v === "connectors") loadConnectors();
@@ -5928,6 +5979,8 @@ function showView(v) {
   if (v === "bio") loadBio();
   if (v === "ads") loadAds();
   if (v === "adlibrary") loadAdLibrary();
+  if (v === "adrank") loadAdRank();
+  if (v === "ads") renderMetaCard("metaCardAds");
   if (v === "autopost") loadAutoPost();
   if (v === "chatbot") loadChatBot(); else cbStopAuto();
   if (v === "projects") loadProjects();
@@ -6281,6 +6334,194 @@ $("alImitateGo") && $("alImitateGo").addEventListener("click", async () => {
   alRenderImitate(out, rr);
 });
 
+/* ---------- Meta connection card ---------- */
+async function renderMetaCard(elId){
+  const el = $(elId); if (!el) return;
+  let d; try { d = await (await fetch("/api/meta/connection")).json(); } catch(e){ return; }
+  const a = (d.accounts||[])[0], pg = (d.pages||[])[0];
+  const cell = (k, v, link) => `<div style="min-width:0"><div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.03em">${k}</div>
+     <div style="font-size:15px;color:${link?'#60a5fa':'#e2e8f0'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v}</div></div>`;
+  const box = inner => `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;background:#0b1220;border:1px solid #1e293b;border-radius:12px;padding:10px 12px">${inner}</div>`;
+  el.innerHTML = `<div class="panel meta-card" style="border:1.5px solid #d4a01788">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <b style="color:#fff;font-size:15px">การเชื่อมต่อกับ Meta</b>
+      ${a||pg ? '<span style="font-size:11px;color:#fbbf24;border:1px solid #fbbf2488;border-radius:999px;padding:2px 8px">ใช้อยู่ตอนนี้</span>' : '<span style="font-size:11px;color:#f87171">ยังไม่ได้เชื่อม</span>'}
+      <span style="flex:1"></span>
+      <button class="qbtn meta-manage" style="font-size:12px">👥 จัดการบัญชี</button>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">
+      <div>${box(cell("บัญชีโฆษณา", a?escapeHtml(a.label):"—", !!a) + cell("ID บัญชีโฆษณา", a?escapeHtml(a.ad_account_id):"—", !!a))}
+        <div style="font-size:12px;color:#94a3b8;margin-top:6px">ผูกแล้ว ${(d.accounts||[]).length}/${d.limits.accounts} บัญชี</div></div>
+      <div>${box(cell("เพจ Facebook", pg?escapeHtml(pg.name):"—", !!pg) + cell("ID เพจ Facebook", pg?escapeHtml(pg.page_id):"—", !!pg))}
+        <div style="font-size:12px;color:#94a3b8;margin-top:6px">ผูกแล้ว ${(d.pages||[]).length}/${d.limits.pages} เพจ</div></div>
+    </div></div>`;
+  el.querySelector(".meta-manage").onclick = () => {
+    if (!d.has_app){ showView("ads"); setTimeout(() => $("adsFbOauth") && $("adsFbOauth").scrollIntoView({behavior:"smooth",block:"center"}), 200); toastNote("ใส่ App ID ของ Facebook ก่อน แล้วกดเชื่อมต่อ","#f59e0b"); return; }
+    const w = window.open("/oauth-ads/facebook/start?kind=all", "_blank", "width=600,height=760");
+    if (!w) toastNote("เบราว์เซอร์บล็อก popup — อนุญาต popup แล้วกดใหม่","#f59e0b");
+  };
+}
+
+/* ---------- Ad ranking ---------- */
+const AR_GOALS = {auto:"อัตโนมัติ",purchase:"ยอดซื้อ",lead:"Leads",message:"ทักแชท",engagement:"การมีส่วนร่วม",video:"ดูวิดีโอ",click:"คลิกลิงก์"};
+const AR_TABS = [
+  {k:"top", ic:"📈", t:"Top Rank", d:"ตัวที่ทำผลงานดีที่สุด (ต้นทุนต่อผลลัพธ์ต่ำสุด) ในกลุ่มที่ใช้เงินถึงเกณฑ์"},
+  {k:"bottom", ic:"📉", t:"Bottom Rank", d:"ใช้เงินถึงเกณฑ์แล้ว แต่ผลต่ำ (ไม่มีผลลัพธ์ หรือต้นทุนสูงสุด) — พิจารณาปิดหรือแก้"},
+  {k:"rising", ic:"🌟", t:"Rising Stars", d:"คนคลิกดี (CTR สูงกว่า 75% ของบัญชี) แต่ยังใช้งบน้อย — น่าเพิ่มงบ"},
+  {k:"growth", ic:"👥", t:"Audience Growth", d:"เข้าถึงคนใหม่ได้ในต้นทุนถูก (ต้นทุนต่อ 1,000 คนต่ำ และความถี่ยังไม่เกิน 2)"},
+  {k:"benchmark", ic:"📊", t:"Benchmark", d:"เกณฑ์ ต่ำ / กลาง / สูง คำนวณจากโฆษณาในบัญชีของคุณเอง"},
+];
+let _arGoal = "auto", _arTab = "top", _arData = null;
+const arMoney = v => (+v||0).toLocaleString("th-TH",{maximumFractionDigits:2});
+async function loadAdRank(){
+  renderMetaCard("metaCardRank");
+  $("arGoals").innerHTML = Object.entries(AR_GOALS).map(([k,l]) => `<button class="qbtn ar-goal" data-k="${k}" style="${k===_arGoal?'background:#d4a017;color:#111827':''}">${l}</button>`).join("");
+  $("arGoals").querySelectorAll(".ar-goal").forEach(b => b.onclick = () => { _arGoal = b.dataset.k; loadAdRank(); if (_arData) arFetch(); });
+  try {
+    const d = await (await fetch("/api/ads/accounts")).json();
+    const cur = $("arAccount").value;
+    $("arAccount").innerHTML = (d.accounts||[]).map(a => `<option value="${a.id}">${escapeHtml(a.label)} · ${escapeHtml(a.ad_account_id)}</option>`).join("") || '<option value="">— ยังไม่ได้เชื่อมบัญชี —</option>';
+    if (cur) $("arAccount").value = cur;
+  } catch(e){}
+  arRenderTabs();
+}
+function arRenderTabs(){
+  $("arTabs").innerHTML = AR_TABS.map(t => {
+    const n = _arData && t.k !== "benchmark" ? ` <span style="opacity:.7">(${(_arData[t.k]||[]).length})</span>` : "";
+    return `<button class="qbtn ar-tab" data-k="${t.k}" style="padding:8px 14px;${t.k===_arTab?'background:#4f46e5;color:#fff':''}">${t.ic} ${t.t}${n}</button>`;
+  }).join("");
+  $("arTabs").querySelectorAll(".ar-tab").forEach(b => b.onclick = () => { _arTab = b.dataset.k; arRenderTabs(); arRender(); });
+}
+async function arFetch(){
+  const b = $("arLoad"), o = b.textContent; b.disabled = true; b.textContent = "⏳ กำลังดึง…";
+  $("arAIOut").innerHTML = "";
+  let d; try { d = await (await fetch(`/api/ads/rank?account=${encodeURIComponent($("arAccount").value)}&preset=${$("arPreset").value}&goal=${_arGoal}`)).json(); }
+  catch(e){ d = {error:"เชื่อมต่อเซิร์ฟเวอร์ไม่ได้"}; }
+  b.disabled = false; b.textContent = o;
+  if (d.error){ _arData = null; arRenderTabs(); $("arBody").innerHTML = `<div class="panel" style="color:#f87171;font-size:13px">${escapeHtml(d.error)}</div>`; return; }
+  _arData = d; arRenderTabs(); arRender();
+}
+function arRender(){
+  const d = _arData; if (!d) return;
+  const tab = AR_TABS.find(t => t.k === _arTab);
+  let h = `<div class="panel"><div style="color:#94a3b8;font-size:13px;margin-bottom:10px">${tab.ic} ${tab.d}
+    <span style="display:block;font-size:11px;margin-top:4px">โฆษณา ${d.count} ตัว · ใช้เงินรวม ฿${arMoney(d.total_spend)} · เกณฑ์ "ใช้เงินถึง" ≥ ฿${arMoney(d.min_spend)} · นับผลลัพธ์แบบ ${escapeHtml(d.goal_label)}</span></div>`;
+  if (_arTab === "benchmark"){
+    const names = {ctr:"CTR (%)",cpm:"CPM (฿/1,000 ครั้ง)",cost_per_result:"ต้นทุนต่อผลลัพธ์ (฿)",cpr_reach:"ต้นทุนต่อ 1,000 คน (฿)",frequency:"ความถี่",roas:"ROAS"};
+    h += `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:460px">
+      <tr style="color:#94a3b8;text-align:left"><th style="padding:6px">ตัวชี้วัด</th><th>ต่ำ (25%)</th><th>กลาง (50%)</th><th>สูง (75%)</th><th>ดีคือ</th></tr>
+      ${Object.entries(d.benchmark).map(([k,v]) => `<tr style="border-top:1px solid #1e293b;color:#e2e8f0">
+        <td style="padding:8px 6px">${names[k]||k}</td><td>${v.n?arMoney(v.p25):"—"}</td><td>${v.n?arMoney(v.p50):"—"}</td><td>${v.n?arMoney(v.p75):"—"}</td>
+        <td style="color:${v.better==='high'?'#22c55e':'#60a5fa'}">${v.better==='high'?'⬆ ยิ่งสูงยิ่งดี':'⬇ ยิ่งต่ำยิ่งดี'}</td></tr>`).join("")}
+      </table></div>`;
+  } else {
+    const list = d[_arTab] || [];
+    h += list.length ? list.map((a,i) => `
+      <div style="display:flex;gap:12px;align-items:center;background:#0b1220;border:1px solid #1e293b;border-radius:12px;padding:10px 12px;margin-bottom:8px;flex-wrap:wrap">
+        <div style="font-size:18px;font-weight:800;color:#fbbf24;width:26px">${i+1}</div>
+        <div style="flex:1;min-width:180px">
+          <div style="color:#fff;font-weight:700;font-size:14px">${escapeHtml(a.name)}</div>
+          <div style="color:#64748b;font-size:11px">${escapeHtml(a.campaign)}${a.adset?" › "+escapeHtml(a.adset):""} · ID ${escapeHtml(a.id)}</div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(5,auto);gap:4px 14px;font-size:12px;color:#94a3b8">
+          <span>ใช้เงิน<br><b style="color:#e2e8f0">฿${arMoney(a.spend)}</b></span>
+          <span>ผลลัพธ์<br><b style="color:#e2e8f0">${arMoney(a.results)}</b></span>
+          <span>ต้นทุน/ผล<br><b style="color:#e2e8f0">${a.results?"฿"+arMoney(a.cost_per_result):"—"}</b></span>
+          <span>CTR<br><b style="color:#e2e8f0">${a.ctr}%</b></span>
+          <span>${_arTab==="growth"?"฿/1,000 คน":"ความถี่"}<br><b style="color:#e2e8f0">${_arTab==="growth"?arMoney(a.cpr_reach):a.frequency}</b></span>
+        </div>
+      </div>`).join("") : `<div style="color:#64748b;font-size:13px">ไม่มีโฆษณาที่เข้าเงื่อนไขในช่วงเวลานี้</div>`;
+  }
+  $("arBody").innerHTML = h + "</div>";
+}
+$("arLoad").addEventListener("click", arFetch);
+$("arPreset").addEventListener("change", () => { if (_arData) arFetch(); });
+$("arAccount").addEventListener("change", () => { if (_arData) arFetch(); });
+$("arAI").addEventListener("click", async () => {
+  if (!_arData){ toastNote("กด 🔄 ดึงข้อมูล ก่อน","#f59e0b"); return; }
+  const b = $("arAI"), o = b.textContent; b.disabled = true; b.textContent = "⏳ AI กำลังสรุป…";
+  const r = await postJSON("/api/ads/rank/ai", { rank:_arData });
+  b.disabled = false; b.textContent = o;
+  $("arAIOut").innerHTML = r.error ? `<div class="panel" style="color:#f87171;font-size:13px">${escapeHtml(r.error)}</div>`
+    : `<div class="panel" style="border:1px solid #7c3aed88"><b style="color:#c4b5fd">✨ AI Advisor</b><div style="font-size:13px;color:#cbd5e1;line-height:1.7;margin-top:6px">${mdLite(r.text)}</div></div>`;
+});
+
+/* ---------- Product tour ---------- */
+const TOUR = [
+  {view:"ads", sel:["#metaCardAds .meta-card"], cat:"", title:"เชื่อมบัญชีแล้ว พร้อมวิเคราะห์",
+   text:"ทุกเมนูโฆษณาดึงข้อมูลจริงจากบัญชีโฆษณานี้<br>มีหลายบัญชีหรือหลายเพจ สลับ/เพิ่มได้ที่ <b>จัดการบัญชี</b>",
+   alt:{when:() => ($("metaCardAds").textContent||"").includes("ยังไม่ได้เชื่อม"), title:"เริ่มจากเชื่อม Facebook",
+        text:"กด <b>จัดการบัญชี</b> → ล็อกอิน Facebook ครั้งเดียว แล้วเลือกบัญชีโฆษณาและเพจที่จะใช้<br>หลังเชื่อมแล้ว ทุกเมนูโฆษณาจะดึงข้อมูลจริงมาวิเคราะห์ให้"}},
+  {sel:['.menu-item[data-view="dashboard"]','.menu-item[data-view="console"]'], title:"สั่งงานทีม AI จากที่เดียว",
+   text:"• <b>Dashboard</b> พิมพ์เป้าหมาย CEO แตกงานให้ทีมทำ<br>• <b>CEO Console</b> ดูการทำงานของทุกเอเจนต์แบบสด"},
+  {sel:['.menu-item[data-view="jarvis"]','.menu-item[data-view="agents"]'], cat:"AI & AUTOMATION", title:"ผู้ช่วย AI ประจำตัว",
+   text:"• <b>Jarvis</b> ผู้ช่วยส่วนตัว สั่งงานเร็วๆ ได้เลย<br>• <b>Agents</b> ทีม AI แต่ละตำแหน่ง สร้างเพิ่มเองได้"},
+  {sel:['.menu-item[data-view="content"]','.menu-item[data-view="reverse"]'], cat:"CONTENT", title:"ทำคอนเทนต์อัตโนมัติ",
+   text:"• <b>โรงงานคอนเทนต์</b> คิด-เขียน-ทำรูป-ตั้งโพสต์ให้เอง<br>• <b>Reverse Engineer</b> แกะโฆษณา/เว็บ/โพสต์ที่ชอบ แล้วได้สูตรทำของคุณเอง"},
+  {sel:["#studioGroup"], open:"studioGroup", cat:"STUDIO AI", title:"สร้างสื่อด้วย AI",
+   text:"ภาพ, วิดีโอ, เพลง, ตัดต่อ และโมเดล 3D — ส่งพรอมต์จากเมนูอื่นมาสร้างได้ในคลิกเดียว"},
+  {sel:["#adsGroup"], open:"adsGroup", cat:"ADS", title:"ยิงแอดและดูแลแคมเปญ",
+   text:"• <b>Ads Manager</b> ตรวจแคมเปญ, Autopilot, สร้างแคมเปญด้วย AI<br>• <b>Ad Library</b> ส่องโฆษณาคู่แข่ง<br>• <b>Auto Post</b> โพสต์ลงเพจอัตโนมัติ"},
+  {view:"adrank", sel:["#arTabs","#arControls"], cat:"PERFORMANCE ANALYSIS", title:"รู้ทันทีว่าโฆษณาไหนได้ผล",
+   text:"จัดอันดับตามเป้าหมายที่คุณยิง — <b>ยอดซื้อ, Leads, ทักแชท, การมีส่วนร่วม, วิดีโอ</b><br>• <b>Top / Bottom Rank</b> • <b>Rising Stars</b> น่าเพิ่มงบ • <b>Audience Growth</b> • <b>Benchmark</b> จากข้อมูลของคุณเอง<div style='margin-top:10px;background:#1f2937;border-radius:10px;padding:8px 10px'>✨ อยากได้บทสรุปเร็วๆ กดปุ่ม <b>AI Advisor</b></div>"},
+  {sel:["#tourBtn","#bell","#gear"], cat:"", title:"พร้อมเริ่มงานแล้ว 🎉",
+   text:"• 🔔 แจ้งเตือนงานที่เสร็จ/ต้องอนุมัติ<br>• ⚙️ ตั้งค่า, คีย์ API, การใช้ token<br>• 🧭 กดปุ่มนี้เพื่อดูทัวร์นี้อีกครั้งได้ทุกเมื่อ"},
+];
+let _tourI = 0;
+function tourTargets(step){
+  return step.sel.map(s => document.querySelector(s)).filter(el => el && el.offsetParent !== null && el.getBoundingClientRect().width > 0);
+}
+function tourShow(i){
+  _tourI = i; const st = TOUR[i];
+  if (st.view) showView(st.view);
+  if (st.open && $(st.open)) $(st.open).classList.add("open");
+  $("tourLayer").hidden = false;
+  setTimeout(() => {
+    const els = tourTargets(st);
+    if (els[0]) els[0].scrollIntoView({block:"nearest"});
+    const hole = $("tourHole"), tip = $("tourTip");
+    $("tourStep").innerHTML = `${i+1} / ${TOUR.length}${st.cat?` <span style="color:#9ca3af;margin-left:6px">${st.cat}</span>`:""}`;
+    const alt = st.alt && st.alt.when() ? st.alt : null;
+    $("tourTitle").textContent = (alt||st).title; $("tourText").innerHTML = (alt||st).text;
+    $("tourDots").innerHTML = TOUR.map((_,j) => `<span style="height:6px;border-radius:3px;background:${j===i?'#fbbf24':'#4b5563'};width:${j===i?18:6}px;transition:width .2s"></span>`).join("");
+    $("tourPrev").style.display = i ? "" : "none";
+    $("tourNext").textContent = i === TOUR.length-1 ? "เริ่มใช้งาน" : "ถัดไป";
+    const vw = innerWidth, vh = innerHeight, tw = tip.offsetWidth, th = tip.offsetHeight, pad = 8;
+    if (!els.length){                         // target hidden (e.g. collapsed menu on phones) → centred card
+      hole.style.cssText += `;left:${vw/2}px;top:${vh/2}px;width:0;height:0;border-width:0`;
+      tip.style.left = Math.max(16,(vw-tw)/2)+"px"; tip.style.top = Math.max(16,(vh-th)/2)+"px"; return;
+    }
+    const rs = els.map(e => e.getBoundingClientRect());
+    const L = Math.min(...rs.map(r=>r.left))-pad, T = Math.min(...rs.map(r=>r.top))-pad;
+    const R = Math.max(...rs.map(r=>r.right))+pad, B = Math.max(...rs.map(r=>r.bottom))+pad;
+    Object.assign(hole.style, {left:L+"px", top:T+"px", width:(R-L)+"px", height:(B-T)+"px", borderWidth:"2px"});
+    let x, y;
+    if (vw - R > tw + 24){ x = R + 16; y = Math.min(Math.max(16, T), vh - th - 16); }       // right of target
+    else if (vh - B > th + 24){ x = Math.min(Math.max(16, L), vw - tw - 16); y = B + 14; }   // below
+    else if (T > th + 24){ x = Math.min(Math.max(16, L), vw - tw - 16); y = T - th - 14; }   // above
+    else { x = Math.max(16,(vw-tw)/2); y = Math.max(16, vh - th - 16); }
+    tip.style.left = x+"px"; tip.style.top = y+"px";
+  }, st.view ? 350 : 60);
+}
+function tourEnd(){
+  $("tourLayer").hidden = true;
+  try { localStorage.setItem("tour_done_v1","1"); } catch(e){}
+}
+function tourStart(){ tourShow(0); }
+$("tourNext").addEventListener("click", () => _tourI < TOUR.length-1 ? tourShow(_tourI+1) : tourEnd());
+$("tourPrev").addEventListener("click", () => _tourI > 0 && tourShow(_tourI-1));
+$("tourSkip").addEventListener("click", tourEnd);
+$("tourBtn").addEventListener("click", tourStart);
+document.addEventListener("keydown", e => {
+  if ($("tourLayer").hidden) return;
+  if (e.key === "Escape") tourEnd();
+  if (e.key === "ArrowRight") $("tourNext").click();
+  if (e.key === "ArrowLeft") $("tourPrev").click();
+});
+addEventListener("resize", () => { if (!$("tourLayer").hidden) tourShow(_tourI); });
+{ let seen = false; try { seen = localStorage.getItem("tour_done_v1") === "1"; } catch(e){ seen = true; }
+  if (!seen && !new URLSearchParams(location.search).get("fb_onboard")) setTimeout(tourStart, 1800); }
+
 /* ---------- Facebook onboarding wizard ---------- */
 let _fbWiz = null;   // {oid, data, step, sel:{accounts:Set, pages:Set}, q}
 async function fbWizOpen(oid){
@@ -6357,6 +6598,7 @@ $("fbWizNext").addEventListener("click", async () => {
   closeModal("fbWizModal"); _fbWiz = null;
   toastNote(`เชื่อมแล้ว: บัญชีโฆษณา ${r.accounts.length} · เพจ ${r.pages.length}` + (r.errors.length?` (มีปัญหา ${r.errors.length})`:"") + " ✅", r.errors.length?"#f59e0b":"#22c55e");
   showView("ads");
+  setTimeout(tourStart, 700);     // just connected → show what they can do now
 });
 { const oid = new URLSearchParams(location.search).get("fb_onboard");
   if (oid){ history.replaceState(null, "", location.pathname); setTimeout(() => fbWizOpen(oid), 800); } }
