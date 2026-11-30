@@ -3931,6 +3931,10 @@ async def fb_ads_oauth_start(request: Request, slot: str = "", kind: str = "ads"
     if kind == "pages":
         scope = "pages_show_list,pages_manage_posts,pages_read_engagement,pages_manage_engagement,pages_manage_metadata"
         state = "pages|x"
+    elif kind == "all":     # one login → onboarding wizard (ad accounts + pages)
+        scope = ("ads_management,ads_read,pages_show_list,pages_manage_posts,"
+                 "pages_read_engagement,pages_manage_engagement,pages_manage_metadata")
+        state = "all|x"
     else:
         scope = "ads_management,ads_read"
         state = (slot or "") + "|x"
@@ -3974,6 +3978,21 @@ async def fb_ads_oauth_callback():
   var m = document.getElementById('m'), pick = document.getElementById('pick');
   function done(t){ m.textContent=t; try{ if(window.opener) window.opener.postMessage('goffice-ads-connected','*'); }catch(e){} setTimeout(function(){ try{window.close();}catch(e){} },1800); }
   if(!token){ m.textContent='❌ ไม่ได้รับสิทธิ์ / ยกเลิก — ปิดหน้าต่างแล้วลองใหม่'; return; }
+  if(state.indexOf('all')===0){
+    m.textContent='⏳ กำลังดึงบัญชีโฆษณาและเพจ…';
+    fetch('/api/fb/onboard/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:token})})
+     .then(function(r){return r.json();}).then(function(d){
+       if(d.error){ m.textContent='❌ '+d.error; return; }
+       if(window.opener){
+         try{ window.opener.postMessage({type:'goffice-fb-onboard',oid:d.oid}, location.origin); }catch(e){}
+         m.textContent='✅ เชื่อมต่อ Facebook แล้ว — กลับไปเลือกบัญชีโฆษณาและเพจในหน้าหลัก';
+         setTimeout(function(){ try{window.close();}catch(e){} },1200);
+       } else {
+         location.href='/?fb_onboard='+encodeURIComponent(d.oid);
+       }
+     }).catch(function(){ m.textContent='❌ เชื่อมไม่สำเร็จ ลองใหม่'; });
+    return;
+  }
   if(state.indexOf('pages')===0){
     fetch('/api/fb/pages-connect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:token})})
      .then(function(r){return r.json();}).then(function(d){
@@ -4012,6 +4031,134 @@ async def fb_ads_pick(pid: str = "", acc: str = ""):
     msg = (f"❌ {err}" if err else f"✅ ผูก {slot_txt} กับ {_esc(a.get('name') or '')} แล้ว")
     return HTMLResponse(_ADS_PAGE + f"<h2>{msg}</h2><p>ปิดหน้าต่างนี้แล้วกลับไป G Office (รีเฟรช)</p>"
                         "<script>setTimeout(function(){window.close()},2200)</script>")
+
+
+# --- Facebook onboarding wizard: ad accounts + pages in one login ------------
+_FB_ONBOARD: dict = {}   # oid -> {uid, token, accounts, pages, ts}
+_FB_ONBOARD_TTL = 30 * 60
+
+
+def _fb_limits() -> dict:
+    """Package limits for this tenant (settings override; defaults 5/5).
+    Never above the hard cap of 10 ad accounts used elsewhere."""
+    s = db.get_settings()
+    def _n(key, default, cap):
+        try:
+            return max(1, min(cap, int(s.get(key) or default)))
+        except (TypeError, ValueError):
+            return default
+    return {"accounts": _n("fb_max_ad_accounts", 5, 10), "pages": _n("fb_max_pages", 5, 50)}
+
+
+def _fb_onboard_get(oid: str) -> Optional[dict]:
+    now = time.time()
+    for k in [k for k, v in _FB_ONBOARD.items() if now - v["ts"] > _FB_ONBOARD_TTL]:
+        _FB_ONBOARD.pop(k, None)
+    d = _FB_ONBOARD.get(oid or "")
+    if not d or d["uid"] != db.current_uid():
+        return None
+    return d
+
+
+@app.post("/api/fb/onboard/start")
+async def fb_onboard_start(p: dict) -> dict:
+    """Token from the one-login popup → fetch ad accounts AND pages, hold them
+    server-side (tokens never go to the browser) for the selection wizard."""
+    import httpx
+    token = (p.get("token") or "").strip()
+    if not token:
+        return {"error": "ไม่ได้รับ token จาก Facebook"}
+    app_id, app_secret = _fb_ads_creds()
+    long_tok = token
+    try:
+        async with httpx.AsyncClient(timeout=25) as c:
+            if app_id and app_secret:
+                r = await c.get("https://graph.facebook.com/v19.0/oauth/access_token",
+                                params={"grant_type": "fb_exchange_token", "client_id": app_id,
+                                        "client_secret": app_secret, "fb_exchange_token": token})
+                long_tok = r.json().get("access_token") or token
+            ra = await c.get("https://graph.facebook.com/v19.0/me/adaccounts",
+                             params={"fields": "name,account_id,account_status,currency",
+                                     "access_token": long_tok, "limit": 100})
+            rp = await c.get("https://graph.facebook.com/v19.0/me/accounts",
+                             params={"fields": "name,id,access_token,category,picture{url}",
+                                     "access_token": long_tok, "limit": 100})
+        ja, jp = ra.json(), rp.json()
+    except Exception as exc:
+        return {"error": _friendly_err(exc)}
+    if "error" in ja and "error" in jp:
+        return {"error": "Facebook ปฏิเสธ: " + str((ja.get("error") or {}).get("message", ""))}
+    accounts = [a for a in ja.get("data", []) if a.get("account_id")]
+    pages = [pg for pg in jp.get("data", []) if pg.get("id") and pg.get("access_token")]
+    if not accounts and not pages:
+        return {"error": "ไม่พบบัญชีโฆษณาหรือเพจที่คุณมีสิทธิ์ — ตอนอนุญาตใน Facebook ต้องติ๊กเลือกบัญชี/เพจด้วย"}
+    oid = secrets.token_urlsafe(16)
+    _FB_ONBOARD[oid] = {"uid": db.current_uid(), "token": long_tok, "accounts": accounts,
+                        "pages": pages, "ts": time.time()}
+    return {"ok": True, "oid": oid}
+
+
+@app.get("/api/fb/onboard/{oid}")
+async def fb_onboard_view(oid: str) -> dict:
+    d = _fb_onboard_get(oid)
+    if not d:
+        return {"error": "หมดเวลาเลือก — กดเชื่อมต่อ Facebook ใหม่"}
+    have_acc = {a["ad_account_id"] for a in db.ads_list_accounts("meta")}
+    have_pg = {pg["page_id"] for pg in db.fb_pages_list()}
+    # status 1 = ACTIVE; anything else (disabled/unsettled/closed…) is flagged in the UI
+    status_txt = {1: "", 2: "ถูกปิดใช้งาน", 3: "ค้างชำระ", 7: "รอตรวจสอบ", 9: "อยู่ในช่วงผ่อนผัน",
+                  100: "รอปิด", 101: "ปิดแล้ว"}
+    return {
+        "limits": _fb_limits(),
+        "connected": {"accounts": len(have_acc), "pages": len(have_pg)},
+        "accounts": [{"id": a["account_id"], "name": a.get("name") or "Ad Account",
+                      "currency": a.get("currency", ""),
+                      "warn": status_txt.get(a.get("account_status"), "สถานะไม่ปกติ")
+                      if a.get("account_status") not in (None, 1) else "",
+                      "connected": a["account_id"] in have_acc} for a in d["accounts"]],
+        "pages": [{"id": pg["id"], "name": pg.get("name") or "Page",
+                   "category": pg.get("category", ""),
+                   "picture": ((pg.get("picture") or {}).get("data") or {}).get("url", ""),
+                   "connected": pg["id"] in have_pg} for pg in d["pages"]],
+    }
+
+
+@app.post("/api/fb/onboard/confirm")
+async def fb_onboard_confirm(p: dict) -> dict:
+    d = _fb_onboard_get(p.get("oid"))
+    if not d:
+        return {"error": "หมดเวลาเลือก — กดเชื่อมต่อ Facebook ใหม่"}
+    lim = _fb_limits()
+    have_acc = {a["ad_account_id"] for a in db.ads_list_accounts("meta")}
+    have_pg = {pg["page_id"] for pg in db.fb_pages_list()}
+    want_acc = [str(x) for x in (p.get("accounts") or []) if str(x) not in have_acc]
+    want_pg = [str(x) for x in (p.get("pages") or []) if str(x) not in have_pg]
+    if not want_acc and not want_pg:
+        return {"error": "ยังไม่ได้เลือกบัญชีโฆษณาหรือเพจใหม่"}
+    if len(have_acc) + len(want_acc) > lim["accounts"]:
+        return {"error": f"แพ็กเกจของคุณผูกบัญชีโฆษณาได้ {lim['accounts']} บัญชี "
+                         f"(ผูกไว้แล้ว {len(have_acc)})"}
+    if len(have_pg) + len(want_pg) > lim["pages"]:
+        return {"error": f"แพ็กเกจของคุณผูกเพจได้ {lim['pages']} เพจ (ผูกไว้แล้ว {len(have_pg)})"}
+    acc_by_id = {a["account_id"]: a for a in d["accounts"]}
+    pg_by_id = {pg["id"]: pg for pg in d["pages"]}
+    added_acc, added_pg, errors = [], [], []
+    for aid in want_acc:
+        a = acc_by_id.get(aid)
+        if not a:
+            errors.append(f"ไม่พบบัญชี {aid}")
+            continue
+        err = _fb_ads_assign("", d["token"], a)
+        (errors.append(f"{a.get('name')}: {err}") if err else added_acc.append(a.get("name") or aid))
+    for pid in want_pg:
+        pg = pg_by_id.get(pid)
+        if not pg:
+            errors.append(f"ไม่พบเพจ {pid}")
+            continue
+        db.fb_page_upsert(pg["id"], pg.get("name", ""), pg["access_token"])
+        added_pg.append(pg.get("name") or pid)
+    _FB_ONBOARD.pop(p.get("oid"), None)
+    return {"ok": True, "accounts": added_acc, "pages": added_pg, "errors": errors}
 
 
 def _ads_shared_token() -> str:

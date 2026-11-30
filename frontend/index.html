@@ -1955,6 +1955,26 @@
   </div>
 </div>
 
+<!-- Facebook onboarding wizard: pick ad accounts + pages (3 steps) -->
+<div class="modal-overlay" id="fbWizModal" hidden>
+  <div class="modal" style="width:min(620px,94vw)">
+    <div class="mh"><span>เลือกบัญชีโฆษณาและเพจ</span> <span style="cursor:pointer" data-close="fbWizModal">✕</span></div>
+    <div class="mb">
+      <div id="fbWizSub" style="font-size:13px;color:#64748b;margin:-4px 0 10px"></div>
+      <div style="display:flex;gap:8px;align-items:center;background:#ecfdf5;border:1px solid #a7f3d0;color:#047857;border-radius:12px;padding:10px 12px;font-size:13px;margin-bottom:12px">
+        <span style="font-size:16px">✅</span><span>เชื่อมต่อ Facebook แล้ว — เลือกบัญชีโฆษณาและเพจ แล้วกดยืนยันเพื่อเริ่มใช้งาน</span>
+      </div>
+      <div id="fbWizSteps" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px"></div>
+      <div id="fbWizBody"></div>
+      <div style="font-size:12px;color:#94a3b8;margin-top:10px">ไม่เจอบัญชีหรือเพจที่ต้องการ? อาจยังไม่ได้ติ๊กเลือกตอนให้สิทธิ์ใน Facebook — กดเชื่อมต่อใหม่แล้วเลือกให้ครบ</div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+        <button class="qbtn" id="fbWizBack" style="padding:10px 18px;font-size:13px">ยกเลิก</button>
+        <button class="qbtn" id="fbWizNext" style="padding:10px 18px;font-size:13px;background:#1877F2;color:#fff">ถัดไป</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Connector Directory modal -->
 <div class="modal-overlay" id="dirModal" hidden style="z-index:160">
   <div class="modal" style="width:min(820px,96vw); max-height:90vh; overflow:auto">
@@ -5550,9 +5570,13 @@ async function renderFbOauth(){
   const box = $("adsFbOauth");
   if (s.has){
     box.innerHTML = `
-      <button class="qbtn" id="adsFbLogin" style="font-weight:800;background:#1877F2;color:#fff;border-color:#1877F2;font-size:15px;padding:11px 22px">🔵 เข้าสู่ระบบด้วย Facebook → ดึงบัญชีอัตโนมัติ</button>
-      <div style="font-size:12px;color:#64748b;margin-top:8px">เชื่อม App แล้ว · กดปุ่มเพื่ออนุญาตและดึงบัญชีโฆษณาทั้งหมดเข้ามา · <span id="adsFbEdit" style="color:#a5b4fc;cursor:pointer">แก้ App ID/Secret</span></div>`;
-    $("adsFbLogin").onclick = () => { window.open("/oauth-ads/facebook/start", "_blank", "width=600,height=760"); toastNote("เปิดหน้า Facebook — อนุญาตเสร็จระบบจะดึงบัญชีให้ แล้วรีเฟรชหน้านี้","#1877F2"); };
+      <button class="qbtn" id="adsFbLogin" style="font-weight:800;background:#1877F2;color:#fff;border-color:#1877F2;font-size:15px;padding:11px 22px">🔵 เชื่อมต่อ Facebook (บัญชีโฆษณา + เพจ)</button>
+      <div style="font-size:12px;color:#64748b;margin-top:8px">เชื่อม App แล้ว · ล็อกอินครั้งเดียว แล้วเลือกบัญชีโฆษณาและเพจที่จะใช้ · <span id="adsFbEdit" style="color:#a5b4fc;cursor:pointer">แก้ App ID/Secret</span></div>`;
+    $("adsFbLogin").onclick = () => {
+      const w = window.open("/oauth-ads/facebook/start?kind=all", "_blank", "width=600,height=760");
+      if (!w) toastNote("เบราว์เซอร์บล็อก popup — อนุญาต popup แล้วกดใหม่","#f59e0b");
+      else toastNote("เปิดหน้า Facebook — อนุญาตแล้วเลือกบัญชีโฆษณาและเพจได้เลย","#1877F2");
+    };
     $("adsFbEdit").onclick = () => renderFbOauthForm();
   } else {
     renderFbOauthForm(s.redirect_uri);
@@ -6256,6 +6280,86 @@ $("alImitateGo") && $("alImitateGo").addEventListener("click", async () => {
   if (rr.error){ out.innerHTML = `<span style="color:#ef4444">${escapeHtml(rr.error)}</span>`; return; }
   alRenderImitate(out, rr);
 });
+
+/* ---------- Facebook onboarding wizard ---------- */
+let _fbWiz = null;   // {oid, data, step, sel:{accounts:Set, pages:Set}, q}
+async function fbWizOpen(oid){
+  let d; try { d = await (await fetch("/api/fb/onboard/"+encodeURIComponent(oid))).json(); } catch(e){ d = {error:"โหลดข้อมูลไม่ได้"}; }
+  if (d.error){ toastNote(d.error,"#f59e0b"); return; }
+  _fbWiz = { oid, data:d, step:1, sel:{accounts:new Set(), pages:new Set()}, q:"" };
+  $("fbWizSub").textContent = `แพ็กเกจของคุณผูกบัญชีโฆษณาได้ ${d.limits.accounts} บัญชี และเพจได้ ${d.limits.pages} เพจ — เลือกเฉพาะที่คุณมีสิทธิ์จัดการ`;
+  fbWizRender(); openModal("fbWizModal");
+}
+function fbWizRender(){
+  const w = _fbWiz, d = w.data;
+  const labels = ["บัญชีโฆษณา","เพจ","สรุปและยืนยัน"];
+  $("fbWizSteps").innerHTML = labels.map((l,i) => {
+    const n = i+1, on = n === w.step, done = n < w.step;
+    return `<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;border-radius:10px;font-size:13px;border:1.5px solid ${on?'#1877F2':'#e5e7eb'};color:${on||done?'#111827':'#9ca3af'};background:${on?'#eff6ff':'transparent'}">
+      <span style="width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;background:${on?'#1877F2':(done?'#22c55e':'#e5e7eb')};color:${on||done?'#fff':'#6b7280'}">${done?'✓':n}</span>${l}</div>`;
+  }).join("");
+  const body = $("fbWizBody");
+  if (w.step === 3){
+    const pick = (list, set) => list.filter(x => set.has(x.id));
+    const accs = pick(d.accounts, w.sel.accounts), pgs = pick(d.pages, w.sel.pages);
+    const row = x => `<div style="padding:6px 10px;border:1px solid #e5e7eb;border-radius:8px;margin:4px 0;font-size:13px">${escapeHtml(x.name)} <span style="color:#9ca3af;font-size:11px">ID: ${escapeHtml(x.id)}</span></div>`;
+    body.innerHTML = `
+      <div style="font-weight:700;font-size:13px;margin-bottom:4px">📘 บัญชีโฆษณาที่จะเพิ่ม (${accs.length})</div>${accs.map(row).join("") || '<div style="font-size:12px;color:#9ca3af">— ไม่มี —</div>'}
+      <div style="font-weight:700;font-size:13px;margin:12px 0 4px">📄 เพจที่จะเพิ่ม (${pgs.length})</div>${pgs.map(row).join("") || '<div style="font-size:12px;color:#9ca3af">— ไม่มี —</div>'}`;
+  } else {
+    const kind = w.step === 1 ? "accounts" : "pages";
+    const list = d[kind], set = w.sel[kind], lim = d.limits[kind], used = d.connected[kind];
+    const q = w.q.toLowerCase();
+    const shown = list.filter(x => !q || x.name.toLowerCase().includes(q) || x.id.includes(q));
+    const unit = kind === "accounts" ? "บัญชี" : "เพจ";
+    body.innerHTML = `
+      <input id="fbWizQ" class="numfld" style="margin:0 0 8px" placeholder="🔍 ค้นหาด้วยชื่อ${unit} หรือเลข ID" value="${escapeHtml(w.q)}">
+      <div style="display:flex;justify-content:space-between;font-size:12px;color:#6b7280;margin-bottom:6px">
+        <span>เลือกแล้ว ${used + set.size}/${lim} ${unit}${used?` (ผูกไว้แล้ว ${used})`:""}</span><span>พบ ${list.length} ${unit}</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px;max-height:300px;overflow:auto">
+      ${shown.map(x => {
+        const full = !x.connected && !set.has(x.id) && used + set.size >= lim;
+        const dis = x.connected || full;
+        return `<label style="display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid ${set.has(x.id)?'#1877F2':'#e5e7eb'};border-radius:10px;cursor:${dis?'not-allowed':'pointer'};opacity:${full?.5:1}">
+          <input type="checkbox" class="fbw-cb" data-id="${escapeHtml(x.id)}" ${set.has(x.id)||x.connected?'checked':''} ${dis?'disabled':''} style="width:18px;height:18px">
+          ${x.picture ? `<img src="${escapeHtml(x.picture)}" style="width:32px;height:32px;border-radius:50%">` : ""}
+          <span style="flex:1;min-width:0">
+            <span style="display:block;font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(x.name)}</span>
+            <span style="display:inline-block;font-size:11px;color:#6b7280;border:1px solid #e5e7eb;border-radius:999px;padding:1px 8px;margin-top:3px">ID: ${escapeHtml(x.id)}</span>
+            ${x.category?`<span style="font-size:11px;color:#9ca3af;margin-left:4px">${escapeHtml(x.category)}</span>`:""}
+            ${x.currency?`<span style="font-size:11px;color:#9ca3af;margin-left:4px">${escapeHtml(x.currency)}</span>`:""}
+            ${x.warn?`<span style="font-size:11px;color:#dc2626;margin-left:4px">⚠️ ${escapeHtml(x.warn)}</span>`:""}
+            ${x.connected?`<span style="font-size:11px;color:#16a34a;margin-left:4px">✅ เชื่อมแล้ว</span>`:""}
+          </span></label>`;
+      }).join("") || `<div style="font-size:13px;color:#9ca3af;padding:10px">ไม่พบ${unit}</div>`}
+      </div>`;
+    const qi = $("fbWizQ");
+    qi.oninput = () => { w.q = qi.value; const pos = qi.selectionStart; fbWizRender(); const n = $("fbWizQ"); n.focus(); n.setSelectionRange(pos,pos); };
+    body.querySelectorAll(".fbw-cb").forEach(cb => cb.onchange = () => {
+      cb.checked ? set.add(cb.dataset.id) : set.delete(cb.dataset.id); fbWizRender();
+    });
+  }
+  $("fbWizBack").textContent = w.step === 1 ? "ยกเลิก" : "ย้อนกลับ";
+  $("fbWizNext").textContent = w.step === 1 ? "ถัดไป: เลือกเพจ" : (w.step === 2 ? "ถัดไป: สรุป" : "✅ ยืนยันและเริ่มใช้งาน");
+}
+$("fbWizBack").addEventListener("click", () => {
+  if (!_fbWiz || _fbWiz.step === 1){ closeModal("fbWizModal"); _fbWiz = null; return; }
+  _fbWiz.step--; _fbWiz.q = ""; fbWizRender();
+});
+$("fbWizNext").addEventListener("click", async () => {
+  const w = _fbWiz; if (!w) return;
+  if (w.step < 3){ w.step++; w.q = ""; fbWizRender(); return; }
+  if (!w.sel.accounts.size && !w.sel.pages.size){ toastNote("ยังไม่ได้เลือกบัญชีหรือเพจใหม่","#f59e0b"); return; }
+  const b = $("fbWizNext"); b.disabled = true; b.textContent = "⏳ กำลังเชื่อม…";
+  const r = await postJSON("/api/fb/onboard/confirm", { oid:w.oid, accounts:[...w.sel.accounts], pages:[...w.sel.pages] });
+  b.disabled = false;
+  if (r.error){ toastNote(r.error,"#ef4444"); fbWizRender(); return; }
+  closeModal("fbWizModal"); _fbWiz = null;
+  toastNote(`เชื่อมแล้ว: บัญชีโฆษณา ${r.accounts.length} · เพจ ${r.pages.length}` + (r.errors.length?` (มีปัญหา ${r.errors.length})`:"") + " ✅", r.errors.length?"#f59e0b":"#22c55e");
+  showView("ads");
+});
+{ const oid = new URLSearchParams(location.search).get("fb_onboard");
+  if (oid){ history.replaceState(null, "", location.pathname); setTimeout(() => fbWizOpen(oid), 800); } }
 
 /* ---------- Reverse Engineer ---------- */
 let _reKind = "auto", _reImgs = null, _reJobs = [];
@@ -7453,6 +7557,7 @@ loadAgents().then(() => { renderUsage(); renderNotifs(); connect(); applyCompany
 $("chatbar").style.display = "";   // เริ่มที่ Dashboard — แสดงช่องคำสั่ง CEO
 // เชื่อม Facebook Ads เสร็จในหน้าต่าง popup → รีเฟรชหน้า Ads Manager ให้อัตโนมัติ
 window.addEventListener("message", function(e){
+  if (e.origin === location.origin && e.data && e.data.type === "goffice-fb-onboard"){ fbWizOpen(e.data.oid); return; }
   if (e.data === "goffice-ads-connected"){
     closeModal("genModal");
     showView("ads");
