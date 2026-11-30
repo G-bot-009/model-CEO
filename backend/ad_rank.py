@@ -43,13 +43,15 @@ def _get(url: str, timeout: int = 25) -> dict:
         return json.loads(r.read().decode())
 
 
-def fetch_ad_insights(token: str, ad_account_id: str, date_preset: str = "last_7d") -> list:
-    """Ad-level insight rows (follows paging, max ~500 ads)."""
+def fetch_ad_insights(token: str, ad_account_id: str, date_preset: str = "last_7d",
+                      level: str = "ad") -> list:
+    """Insight rows at campaign / adset / ad level (follows paging, max ~500 rows)."""
+    level = level if level in ("campaign", "adset", "ad") else "ad"
     acct = ad_account_id if str(ad_account_id).startswith("act_") else f"act_{ad_account_id}"
     preset = date_preset if date_preset in PRESETS else "last_7d"
     q = urllib.parse.urlencode({
-        "level": "ad", "date_preset": preset, "limit": 100, "access_token": token,
-        "fields": "ad_id,ad_name,adset_name,campaign_name,spend,impressions,reach,frequency,"
+        "level": level, "date_preset": preset, "limit": 100, "access_token": token,
+        "fields": "campaign_id,adset_id,ad_id,ad_name,adset_name,campaign_name,spend,impressions,reach,frequency,"
                   "inline_link_clicks,ctr,cpm,actions,purchase_roas",
     })
     url, rows = f"{GRAPH}/{acct}/insights?{q}", []
@@ -79,7 +81,7 @@ def _action(actions, types) -> tuple[float, str]:
     return 0.0, ""
 
 
-def normalize(rows: list, goal: str = "auto") -> list:
+def normalize(rows: list, goal: str = "auto", level: str = "ad") -> list:
     types = GOALS.get(goal, GOALS["auto"])
     out = []
     for r in rows:
@@ -92,7 +94,8 @@ def normalize(rows: list, goal: str = "auto") -> list:
         if r.get("purchase_roas"):
             roas = _f((r["purchase_roas"][0] or {}).get("value"))
         out.append({
-            "id": r.get("ad_id"), "name": r.get("ad_name") or "(ไม่มีชื่อ)",
+            "id": r.get({"campaign": "campaign_id", "adset": "adset_id"}.get(level, "ad_id")),
+            "name": r.get({"campaign": "campaign_name", "adset": "adset_name"}.get(level, "ad_name")) or "(ไม่มีชื่อ)",
             "adset": r.get("adset_name", ""), "campaign": r.get("campaign_name", ""),
             "spend": round(spend, 2), "impressions": imp, "reach": reach, "clicks": clicks,
             "ctr": round(clicks / imp * 100, 2) if imp else 0.0,

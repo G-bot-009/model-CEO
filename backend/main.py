@@ -24,7 +24,7 @@ from typing import Optional
 import anthropic
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Request, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import db
 from . import skills
@@ -2536,6 +2536,68 @@ async def imageai_delete(p: dict) -> dict:
     return {"ok": True}
 
 
+# ================================ AI credits ================================
+# Only these AI jobs cost credits; everything else is free. A failed job is
+# refunded automatically.
+CREDIT_COSTS = {
+    "reverse": {"cost": 2, "name": "Reverse Engineer", "desc": "ต่อการแกะ 1 ครั้ง"},
+    "ads_review": {"cost": 2, "name": "AI ตรวจแคมเปญ", "desc": "ต่อการกดตรวจ 1 ครั้ง (ตรวจวันนี้ / ตรวจทุกบัญชี)"},
+    "advisor": {"cost": 1, "name": "AI Advisor", "desc": "สรุปผลจัดอันดับโฆษณา ถามก่อนหักทุกครั้ง"},
+}
+
+
+def _credit_charge(kind: str):
+    """→ (ledger_id, None) or (None, error dict)."""
+    c = CREDIT_COSTS[kind]
+    rid = db.credit_spend(c["cost"], kind, c["name"])
+    if rid is None:
+        bal = db.credit_summary()["balance"]
+        return None, {"error": f"เครดิตไม่พอ — งานนี้ใช้ {c['cost']} เครดิต แต่เหลือ {bal} เครดิต",
+                      "code": "NO_CREDIT"}
+    return rid, None
+
+
+def _credit_settle(rid, result) -> dict:
+    """Refund when the job failed; attach the new balance either way."""
+    failed = not isinstance(result, dict) or bool(result.get("error"))
+    if rid and failed:
+        db.credit_refund(rid)
+    if isinstance(result, dict):
+        result["credits"] = db.credit_summary()["balance"]
+        if rid and failed:
+            result["refunded"] = True
+    return result
+
+
+@app.get("/api/credits")
+async def credits_info() -> dict:
+    return {**db.credit_summary(), "costs": CREDIT_COSTS}
+
+
+@app.get("/api/credits/history")
+async def credits_history() -> dict:
+    return {"history": db.credit_history(), **db.credit_summary()}
+
+
+@app.post("/api/credits/admin")
+async def credits_admin(p: dict) -> dict:
+    """Operator (tenant #1) adds top-up credits or changes a customer's monthly quota."""
+    if db.current_uid() != 1:
+        return JSONResponse({"error": "เฉพาะผู้ดูแลระบบ"}, status_code=403)
+    target = int(p.get("uid") or 1)
+    add, quota = int(p.get("add") or 0), p.get("quota")
+    db.set_current_uid(target)
+    try:
+        if add:
+            db.credit_add(add, "topup" if add > 0 else "adjust", (p.get("note") or "เติมเครดิตโดยผู้ดูแล")[:100])
+        if quota not in (None, ""):
+            db.credit_set_quota(max(0, int(quota)))
+        out = db.credit_summary()
+    finally:
+        db.set_current_uid(1)
+    return {"ok": True, "uid": target, **out}
+
+
 # ============================ Reverse Engineer ==============================
 def _image_blocks(raw_imgs: list, limit: int = 6) -> list:
     """data-URI images → Anthropic image content blocks (size-capped)."""
@@ -2576,7 +2638,20 @@ async def reverse_board() -> dict:
 
 @app.post("/api/reverse/run")
 async def reverse_run(p: dict) -> dict:
-    """Reverse-engineer an image/video frames, a URL, or pasted text/code."""
+    """Reverse-engineer an image/video frames, a URL, or pasted text/code (2 credits)."""
+    if not (p.get("images") or p.get("image") or (p.get("text") or "").strip() or (p.get("url") or "").strip()):
+        return {"error": "ใส่อย่างน้อย 1 อย่าง: อัปโหลดรูป/วิดีโอ, วางลิงก์ หรือวางข้อความ/โค้ด"}
+    rid, err = _credit_charge("reverse")
+    if err:
+        return err
+    try:
+        res = await _reverse_run(p)
+    except Exception as exc:
+        res = {"error": _friendly_err(exc)}
+    return _credit_settle(rid, res)
+
+
+async def _reverse_run(p: dict) -> dict:
     import asyncio
     kind = (p.get("kind") or "auto").strip()
     goal = (p.get("goal") or "").strip()[:1000]
@@ -4198,6 +4273,50 @@ async def ads_rank(account: str = "", preset: str = "last_7d", goal: str = "auto
     return out
 
 
+_REPORT_COLS = [
+    ("campaign", "แคมเปญ"), ("adset", "ชุดโฆษณา"), ("name", "โฆษณา"), ("id", "ID"),
+    ("spend", "ใช้เงิน"), ("impressions", "การแสดงผล"), ("reach", "การเข้าถึง"),
+    ("frequency", "ความถี่"), ("clicks", "คลิกลิงก์"), ("ctr", "CTR (%)"), ("cpc", "CPC"),
+    ("cpm", "CPM"), ("results", "ผลลัพธ์"), ("cost_per_result", "ต้นทุนต่อผลลัพธ์"), ("roas", "ROAS"),
+]
+
+
+@app.get("/api/ads/report")
+async def ads_report(account: str = "", level: str = "campaign", preset: str = "last_7d",
+                     goal: str = "auto", format: str = "json"):
+    """Export Ads Report: campaign / ad set / ad level — JSON for the web table, or CSV."""
+    import asyncio
+    import csv
+    import io
+    level = level if level in ("campaign", "adset", "ad") else "campaign"
+    acc = _rank_account(account)
+    if not acc:
+        return {"error": "ยังไม่ได้เชื่อมบัญชีโฆษณา — ไปที่ Ads Manager แล้วกด เชื่อมต่อ Facebook"}
+    try:
+        rows = await asyncio.to_thread(ad_rank.fetch_ad_insights, acc["token"], acc["ad_account_id"],
+                                       preset, level)
+    except Exception as exc:
+        return {"error": "ดึงรายงานไม่สำเร็จ: " + _friendly_err(exc)}
+    data = ad_rank.normalize(rows, goal, level)
+    for r in data:
+        r["cpc"] = round(r["spend"] / r["clicks"], 2) if r["clicks"] else 0.0
+    cols = [c for c in _REPORT_COLS
+            if not (level == "campaign" and c[0] in ("adset", "name")) and not (level == "adset" and c[0] == "name")]
+    if format == "csv":
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow([c[1] for c in cols])
+        for r in data:
+            w.writerow([r.get(k, "") for k, _ in cols])
+        fname = f"ads-report-{level}-{preset}-{date.today().isoformat()}.csv"
+        return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+    total = {k: round(sum(r[k] for r in data), 2) for k in ("spend", "impressions", "reach", "clicks", "results")}
+    return {"level": level, "preset": preset, "goal_label": ad_rank.GOAL_LABEL.get(goal, goal),
+            "columns": [{"key": k, "label": l} for k, l in cols], "rows": data, "total": total,
+            "account": {"label": acc["label"], "ad_account_id": acc["ad_account_id"]}}
+
+
 @app.post("/api/ads/rank/ai")
 async def ads_rank_ai(p: dict) -> dict:
     """AI Advisor: short Thai action plan from the ranking the user is looking at."""
@@ -4209,6 +4328,9 @@ async def ads_rank_ai(p: dict) -> dict:
     slim["goal"] = data.get("goal_label")
     if not any(slim[k] for k in ("top", "bottom", "rising", "growth")):
         return {"error": "ยังไม่มีข้อมูลโฆษณาให้สรุป"}
+    rid, err = _credit_charge("advisor")
+    if err:
+        return err
     prompt = ("คุณคือที่ปรึกษายิงแอด Facebook. นี่คือผลจัดอันดับโฆษณาของผู้ใช้ (ตัวเลขจริงจาก Meta):\n"
               f"{json.dumps(slim, ensure_ascii=False)}\n\n"
               "สรุปเป็นภาษาไทย กระชับ เป็น Markdown: 1) ภาพรวม 2 บรรทัด 2) ควรเพิ่มงบตัวไหน เท่าไร "
@@ -4216,9 +4338,10 @@ async def ads_rank_ai(p: dict) -> dict:
               "อ้างอิงตัวเลขจริง ห้ามแต่งตัวเลข ไม่เกิน 200 คำ")
     try:
         txt = await _claude_text("marketing", model_for_agent("marketing"), prompt, 3000)
+        res = {"ok": True, "text": txt} if txt.strip() else {"error": "AI ไม่ได้ตอบกลับ — ลองใหม่"}
     except Exception as exc:
-        return {"error": _friendly_err(exc)}
-    return {"ok": True, "text": txt}
+        res = {"error": _friendly_err(exc)}
+    return _credit_settle(rid, res)
 
 
 def _ads_shared_token() -> str:
@@ -5244,10 +5367,14 @@ async def ads_settings(p: dict) -> dict:
 @app.post("/api/ads/review")
 async def ads_review(p: dict = None) -> dict:
     acc = (p or {}).get("account_id")
+    rid, err = _credit_charge("ads_review")
+    if err:
+        return err
     try:
-        return {"ok": True, "recommendations": await run_ads_review(acc if acc not in (None, "", "all") else None)}
+        res = {"ok": True, "recommendations": await run_ads_review(acc if acc not in (None, "", "all") else None)}
     except Exception as exc:
-        return {"error": _friendly_err(exc)}
+        res = {"error": _friendly_err(exc)}
+    return _credit_settle(rid, res)
 
 
 @app.get("/api/ads/recommendations")

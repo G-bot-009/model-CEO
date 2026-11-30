@@ -1715,6 +1715,125 @@ def image_delete(tid) -> None:
         c.execute("DELETE FROM image_tracks WHERE id=?", (tid,))
 
 
+# --- AI credits --------------------------------------------------------------
+# Monthly allowance (reset on the 1st) + top-up credits that never expire.
+# Spending takes monthly credits first. Every change is a ledger row.
+DEFAULT_MONTHLY_CREDITS = 50
+
+
+def _credit_tables(c) -> None:
+    c.execute("CREATE TABLE IF NOT EXISTS credit_state (id INTEGER PRIMARY KEY CHECK (id=1), "
+              "period TEXT, monthly_quota INTEGER, monthly_left INTEGER, topup INTEGER)")
+    c.execute("CREATE TABLE IF NOT EXISTS credit_ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+              "ts TEXT, delta INTEGER, kind TEXT, note TEXT, balance INTEGER)")
+
+
+def _period() -> str:
+    return datetime.now().strftime("%Y-%m")
+
+
+def _credit_load(c) -> dict:
+    """Read the state row, creating it / applying the monthly reset as needed."""
+    _credit_tables(c)
+    r = c.execute("SELECT * FROM credit_state WHERE id=1").fetchone()
+    if not r:
+        q = DEFAULT_MONTHLY_CREDITS
+        c.execute("INSERT INTO credit_state (id, period, monthly_quota, monthly_left, topup) "
+                  "VALUES (1,?,?,?,0)", (_period(), q, q))
+        c.execute("INSERT INTO credit_ledger (ts, delta, kind, note, balance) VALUES (?,?,?,?,?)",
+                  (_now(), q, "monthly", "เครดิตรายเดือน", q))
+        r = c.execute("SELECT * FROM credit_state WHERE id=1").fetchone()
+    st = dict(r)
+    if st["period"] != _period():
+        st["period"], st["monthly_left"] = _period(), st["monthly_quota"]
+        c.execute("UPDATE credit_state SET period=?, monthly_left=? WHERE id=1",
+                  (st["period"], st["monthly_left"]))
+        c.execute("INSERT INTO credit_ledger (ts, delta, kind, note, balance) VALUES (?,?,?,?,?)",
+                  (_now(), st["monthly_quota"], "monthly", "รีเซ็ตเครดิตรายเดือน",
+                   st["monthly_left"] + st["topup"]))
+    return st
+
+
+def credit_summary() -> dict:
+    with _conn() as c:
+        st = _credit_load(c)
+    nxt = datetime.now().replace(day=1)
+    nxt = (nxt.replace(year=nxt.year + 1, month=1) if nxt.month == 12 else nxt.replace(month=nxt.month + 1))
+    return {"monthly_quota": st["monthly_quota"], "monthly_left": st["monthly_left"],
+            "topup": st["topup"], "balance": st["monthly_left"] + st["topup"],
+            "reset_on": nxt.date().isoformat()}
+
+
+def credit_spend(amount: int, kind: str, note: str) -> Optional[int]:
+    """Deduct atomically. Returns the ledger id, or None if the balance is short."""
+    with _conn() as c:
+        c.execute("BEGIN IMMEDIATE")
+        st = _credit_load(c)
+        if st["monthly_left"] + st["topup"] < amount:
+            return None
+        from_month = min(amount, st["monthly_left"])
+        ml, tu = st["monthly_left"] - from_month, st["topup"] - (amount - from_month)
+        c.execute("UPDATE credit_state SET monthly_left=?, topup=? WHERE id=1", (ml, tu))
+        cur = c.execute("INSERT INTO credit_ledger (ts, delta, kind, note, balance) VALUES (?,?,?,?,?)",
+                        (_now(), -amount, kind, f"{note}|m={from_month}", ml + tu))
+        return cur.lastrowid
+
+
+def credit_refund(ledger_id: int, reason: str = "งานไม่สำเร็จ — คืนเครดิต") -> None:
+    """Give back a charge (to the same buckets it came from)."""
+    with _conn() as c:
+        c.execute("BEGIN IMMEDIATE")
+        st = _credit_load(c)
+        r = c.execute("SELECT delta, kind, note FROM credit_ledger WHERE id=?", (ledger_id,)).fetchone()
+        if not r or r["delta"] >= 0 or "|refunded" in (r["note"] or ""):
+            return
+        amount = -r["delta"]
+        try:
+            from_month = int((r["note"] or "").rsplit("|m=", 1)[1].split("|")[0])
+        except (IndexError, ValueError):
+            from_month = 0
+        ml = min(st["monthly_quota"], st["monthly_left"] + from_month)
+        tu = st["topup"] + (amount - from_month)
+        c.execute("UPDATE credit_state SET monthly_left=?, topup=? WHERE id=1", (ml, tu))
+        c.execute("UPDATE credit_ledger SET note=? WHERE id=?", ((r["note"] or "") + "|refunded", ledger_id))
+        c.execute("INSERT INTO credit_ledger (ts, delta, kind, note, balance) VALUES (?,?,?,?,?)",
+                  (_now(), amount, "refund", reason, ml + tu))
+
+
+def credit_add(amount: int, kind: str = "topup", note: str = "เติมเครดิต") -> None:
+    with _conn() as c:
+        c.execute("BEGIN IMMEDIATE")
+        st = _credit_load(c)
+        tu = st["topup"] + amount
+        c.execute("UPDATE credit_state SET topup=? WHERE id=1", (tu,))
+        c.execute("INSERT INTO credit_ledger (ts, delta, kind, note, balance) VALUES (?,?,?,?,?)",
+                  (_now(), amount, kind, note, st["monthly_left"] + tu))
+
+
+def credit_set_quota(quota: int) -> None:
+    with _conn() as c:
+        st = _credit_load(c)
+        left = max(0, st["monthly_left"] + (quota - st["monthly_quota"]))
+        if quota == st["monthly_quota"]:
+            return
+        c.execute("UPDATE credit_state SET monthly_quota=?, monthly_left=? WHERE id=1", (quota, left))
+        c.execute("INSERT INTO credit_ledger (ts, delta, kind, note, balance) VALUES (?,?,?,?,?)",
+                  (_now(), left - st["monthly_left"], "adjust",
+                   f"ปรับเครดิตรายเดือน {st['monthly_quota']} → {quota}", left + st["topup"]))
+
+
+def credit_history(limit: int = 100) -> list[dict]:
+    with _conn() as c:
+        _credit_load(c)
+        rows = [dict(r) for r in c.execute(
+            "SELECT * FROM credit_ledger ORDER BY id DESC LIMIT ?", (limit,)).fetchall()]
+    for r in rows:
+        note = r.get("note") or ""
+        r["refunded"] = "|refunded" in note
+        r["note"] = note.split("|", 1)[0]
+    return rows
+
+
 # --- Reverse Engineer jobs --------------------------------------------------
 def _reverse_table(c) -> None:
     c.execute(
