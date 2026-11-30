@@ -2536,68 +2536,6 @@ async def imageai_delete(p: dict) -> dict:
     return {"ok": True}
 
 
-# ================================ AI credits ================================
-# Only these AI jobs cost credits; everything else is free. A failed job is
-# refunded automatically.
-CREDIT_COSTS = {
-    "reverse": {"cost": 2, "name": "Reverse Engineer", "desc": "ต่อการแกะ 1 ครั้ง"},
-    "ads_review": {"cost": 2, "name": "AI ตรวจแคมเปญ", "desc": "ต่อการกดตรวจ 1 ครั้ง (ตรวจวันนี้ / ตรวจทุกบัญชี)"},
-    "advisor": {"cost": 1, "name": "AI Advisor", "desc": "สรุปผลจัดอันดับโฆษณา ถามก่อนหักทุกครั้ง"},
-}
-
-
-def _credit_charge(kind: str):
-    """→ (ledger_id, None) or (None, error dict)."""
-    c = CREDIT_COSTS[kind]
-    rid = db.credit_spend(c["cost"], kind, c["name"])
-    if rid is None:
-        bal = db.credit_summary()["balance"]
-        return None, {"error": f"เครดิตไม่พอ — งานนี้ใช้ {c['cost']} เครดิต แต่เหลือ {bal} เครดิต",
-                      "code": "NO_CREDIT"}
-    return rid, None
-
-
-def _credit_settle(rid, result) -> dict:
-    """Refund when the job failed; attach the new balance either way."""
-    failed = not isinstance(result, dict) or bool(result.get("error"))
-    if rid and failed:
-        db.credit_refund(rid)
-    if isinstance(result, dict):
-        result["credits"] = db.credit_summary()["balance"]
-        if rid and failed:
-            result["refunded"] = True
-    return result
-
-
-@app.get("/api/credits")
-async def credits_info() -> dict:
-    return {**db.credit_summary(), "costs": CREDIT_COSTS}
-
-
-@app.get("/api/credits/history")
-async def credits_history() -> dict:
-    return {"history": db.credit_history(), **db.credit_summary()}
-
-
-@app.post("/api/credits/admin")
-async def credits_admin(p: dict) -> dict:
-    """Operator (tenant #1) adds top-up credits or changes a customer's monthly quota."""
-    if db.current_uid() != 1:
-        return JSONResponse({"error": "เฉพาะผู้ดูแลระบบ"}, status_code=403)
-    target = int(p.get("uid") or 1)
-    add, quota = int(p.get("add") or 0), p.get("quota")
-    db.set_current_uid(target)
-    try:
-        if add:
-            db.credit_add(add, "topup" if add > 0 else "adjust", (p.get("note") or "เติมเครดิตโดยผู้ดูแล")[:100])
-        if quota not in (None, ""):
-            db.credit_set_quota(max(0, int(quota)))
-        out = db.credit_summary()
-    finally:
-        db.set_current_uid(1)
-    return {"ok": True, "uid": target, **out}
-
-
 # ============================ Reverse Engineer ==============================
 def _image_blocks(raw_imgs: list, limit: int = 6) -> list:
     """data-URI images → Anthropic image content blocks (size-capped)."""
@@ -2638,17 +2576,11 @@ async def reverse_board() -> dict:
 
 @app.post("/api/reverse/run")
 async def reverse_run(p: dict) -> dict:
-    """Reverse-engineer an image/video frames, a URL, or pasted text/code (2 credits)."""
-    if not (p.get("images") or p.get("image") or (p.get("text") or "").strip() or (p.get("url") or "").strip()):
-        return {"error": "ใส่อย่างน้อย 1 อย่าง: อัปโหลดรูป/วิดีโอ, วางลิงก์ หรือวางข้อความ/โค้ด"}
-    rid, err = _credit_charge("reverse")
-    if err:
-        return err
+    """Reverse-engineer an image/video frames, a URL, or pasted text/code."""
     try:
-        res = await _reverse_run(p)
+        return await _reverse_run(p)
     except Exception as exc:
-        res = {"error": _friendly_err(exc)}
-    return _credit_settle(rid, res)
+        return {"error": _friendly_err(exc)}
 
 
 async def _reverse_run(p: dict) -> dict:
@@ -4328,9 +4260,6 @@ async def ads_rank_ai(p: dict) -> dict:
     slim["goal"] = data.get("goal_label")
     if not any(slim[k] for k in ("top", "bottom", "rising", "growth")):
         return {"error": "ยังไม่มีข้อมูลโฆษณาให้สรุป"}
-    rid, err = _credit_charge("advisor")
-    if err:
-        return err
     prompt = ("คุณคือที่ปรึกษายิงแอด Facebook. นี่คือผลจัดอันดับโฆษณาของผู้ใช้ (ตัวเลขจริงจาก Meta):\n"
               f"{json.dumps(slim, ensure_ascii=False)}\n\n"
               "สรุปเป็นภาษาไทย กระชับ เป็น Markdown: 1) ภาพรวม 2 บรรทัด 2) ควรเพิ่มงบตัวไหน เท่าไร "
@@ -4338,10 +4267,9 @@ async def ads_rank_ai(p: dict) -> dict:
               "อ้างอิงตัวเลขจริง ห้ามแต่งตัวเลข ไม่เกิน 200 คำ")
     try:
         txt = await _claude_text("marketing", model_for_agent("marketing"), prompt, 3000)
-        res = {"ok": True, "text": txt} if txt.strip() else {"error": "AI ไม่ได้ตอบกลับ — ลองใหม่"}
+        return {"ok": True, "text": txt} if txt.strip() else {"error": "AI ไม่ได้ตอบกลับ — ลองใหม่"}
     except Exception as exc:
-        res = {"error": _friendly_err(exc)}
-    return _credit_settle(rid, res)
+        return {"error": _friendly_err(exc)}
 
 
 def _ads_shared_token() -> str:
@@ -5367,14 +5295,10 @@ async def ads_settings(p: dict) -> dict:
 @app.post("/api/ads/review")
 async def ads_review(p: dict = None) -> dict:
     acc = (p or {}).get("account_id")
-    rid, err = _credit_charge("ads_review")
-    if err:
-        return err
     try:
-        res = {"ok": True, "recommendations": await run_ads_review(acc if acc not in (None, "", "all") else None)}
+        return {"ok": True, "recommendations": await run_ads_review(acc if acc not in (None, "", "all") else None)}
     except Exception as exc:
-        res = {"error": _friendly_err(exc)}
-    return _credit_settle(rid, res)
+        return {"error": _friendly_err(exc)}
 
 
 @app.get("/api/ads/recommendations")

@@ -203,12 +203,8 @@
   @media (max-width:820px){ .console-2 { grid-template-columns:1fr; } }
 
   /* ---------- modals ---------- */
-  /* sidebar footer: credit meter + user card */
+  /* sidebar footer: user card */
   .side-foot { position:sticky; bottom:0; margin-top:auto; background:inherit; padding:8px; border-top:1px solid #1e293b; z-index:2; }
-  .credit-meter { padding:8px 10px; border-radius:12px; cursor:pointer; }
-  .credit-meter:hover { background:#1b2742; }
-  .credit-bar { height:4px; border-radius:2px; background:#27355a; margin-top:6px; overflow:hidden; }
-  .credit-bar > i { display:block; height:100%; background:#14b8a6; transition:width .3s; }
   .user-card { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:12px; cursor:pointer; }
   .user-card:hover { background:#1b2742; }
   .user-ava { width:34px; height:34px; border-radius:50%; background:#334155; color:#e2e8f0; display:grid; place-items:center; font-weight:800; font-size:13px; flex:0 0 34px; }
@@ -217,9 +213,8 @@
   #userMenu .um-item { display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:10px; cursor:pointer; color:#e5e7eb; font-size:14px; }
   #userMenu .um-item:hover { background:#1f2937; }
   #userMenu hr { border:none; border-top:1px solid #374151; margin:4px 6px; }
-  #creditTip { position:fixed; z-index:190; width:300px; background:#111827; color:#e5e7eb; border:1px solid #374151; border-radius:12px; padding:12px; font-size:12px; box-shadow:0 14px 40px rgba(0,0,0,.45); pointer-events:none; }
   body.light .side-foot { border-top:1px solid var(--bd); }
-  body.light .credit-meter:hover, body.light .user-card:hover { background:var(--surf2); }
+  body.light .user-card:hover { background:var(--surf2); }
   /* product tour — colours in CSS (not inline) so the light theme overrides don't touch them */
   #tourTip { position:absolute; width:min(440px,calc(100vw - 32px)); background:#111827; color:#e5e7eb; border:1px solid #374151; border-radius:16px; padding:18px 18px 14px; box-shadow:0 20px 60px rgba(0,0,0,.5); transition:top .25s ease,left .25s ease; }
   #tourStep { font-size:12px; font-weight:800; color:#fbbf24; letter-spacing:.04em; }
@@ -561,13 +556,6 @@
     <div class="side-title">ทีมเอเจนต์</div>
     <div class="agent-list" id="agentList"></div>
     <div class="side-foot" id="sideFoot">
-      <div class="credit-meter" id="creditMeter" title="">
-        <div style="display:flex;align-items:center;gap:8px;font-size:13px">
-          <span>🪙</span><span class="label" style="flex:1">เครดิตคงเหลือ</span>
-          <b id="creditNum" style="color:#14b8a6">—</b>
-        </div>
-        <div class="credit-bar label"><i id="creditBar" style="width:0"></i></div>
-      </div>
       <div class="user-card" id="userCard">
         <div class="user-ava" id="userAva">?</div>
         <div class="label" style="flex:1;min-width:0">
@@ -578,10 +566,8 @@
       </div>
     </div>
   </aside>
-  <div id="creditTip" hidden></div>
   <div id="userMenu" hidden>
     <div class="um-item" data-act="theme"><span>🌗</span><span id="umTheme">โหมดสว่าง / มืด</span></div>
-    <div class="um-item" data-act="credits"><span>🕘</span>ประวัติการใช้เครดิต</div>
     <div class="um-item" data-act="meta"><span>♾️</span>บัญชีโฆษณาและเพจ</div>
     <div class="um-item" data-act="keys"><span>🔑</span>คีย์ API / ตั้งค่า AI</div>
     <div class="um-item" data-act="password"><span>🔒</span>เปลี่ยนรหัสผ่าน</div>
@@ -1503,7 +1489,7 @@
             </select>
             <button class="qbtn" id="arLoad" style="background:#4f46e5;color:#fff;padding:9px 16px">🔄 ดึงข้อมูล</button>
             <span style="flex:1"></span>
-            <button class="qbtn" id="arAI" style="background:#7c3aed;color:#fff;padding:9px 16px">✨ AI Advisor สรุปให้ · 🪙1</button>
+            <button class="qbtn" id="arAI" style="background:#7c3aed;color:#fff;padding:9px 16px">✨ AI Advisor สรุปให้</button>
           </div>
           <div style="font-size:12px;color:#94a3b8;margin:10px 0 4px">เป้าหมายที่ยิง (นับอะไรเป็น "ผลลัพธ์")</div>
           <div id="arGoals" style="display:flex;gap:6px;flex-wrap:wrap"></div>
@@ -1532,7 +1518,6 @@
             <button class="qbtn" id="rpView" style="background:#4f46e5;color:#fff;padding:9px 16px">👁️ ดูบนเว็บ</button>
             <button class="qbtn" id="rpCsv" style="background:#16a34a;color:#fff;padding:9px 16px">⬇️ ดาวน์โหลด CSV</button>
           </div>
-          <div style="font-size:11px;color:#64748b;margin-top:8px">ไม่ใช้เครดิต</div>
         </div>
         <div id="rpOut"></div>
       </section>
@@ -1559,7 +1544,7 @@
         <div class="panel"><h3>2️⃣ จะเอาไปทำอะไร</h3>
           <input id="reGoal" class="numfld" style="margin:0 0 10px" placeholder="เช่น 'ทำโฆษณาร้านกาแฟของฉัน', 'ทำ landing page ขายคอร์สออนไลน์', 'เข้าใจว่าระบบนี้ทำงานยังไง'">
           <button class="send" id="reGo" style="padding:10px 22px">🧩 Reverse Engineer เลย</button>
-          <span style="font-size:11px;color:#64748b;margin-left:8px">🪙 2 เครดิต/ครั้ง (ไม่สำเร็จคืนให้) · ใช้คีย์/โมเดลของเอเจนต์ Researcher</span>
+          <span style="font-size:11px;color:#64748b;margin-left:8px">ใช้คีย์/โมเดลของเอเจนต์ Researcher</span>
           <div id="reOut" style="margin-top:14px"></div>
         </div>
 
@@ -5847,8 +5832,7 @@ async function loadAds(){
   box.innerHTML = html || '<div style="color:#64748b">ยังไม่มีบัญชี — เชื่อม Facebook ด้านบนก่อน</div>';
   box.querySelectorAll(".ads-review-one").forEach(x => x.onclick = async () => {
     const o = x.textContent; x.disabled = true; x.textContent = "⏳ AI กำลังตรวจ…";
-    if (!(await creditConfirm("ads_review"))) return;
-    const r = await postJSON("/api/ads/review", { account_id: x.dataset.id }); creditAfter(r);
+    const r = await postJSON("/api/ads/review", { account_id: x.dataset.id });
     if (r.error) toastNote(r.error, "#f59e0b"); else toastNote("ตรวจบัญชีนี้เสร็จ ✅", "#22c55e");
     x.disabled = false; x.textContent = o; loadAds();
   });
@@ -6513,69 +6497,12 @@ $("arPreset").addEventListener("change", () => { if (_arData) arFetch(); });
 $("arAccount").addEventListener("change", () => { if (_arData) arFetch(); });
 $("arAI").addEventListener("click", async () => {
   if (!_arData){ toastNote("กด 🔄 ดึงข้อมูล ก่อน","#f59e0b"); return; }
-  if (!(await creditConfirm("advisor"))) return;
   const b = $("arAI"), o = b.textContent; b.disabled = true; b.textContent = "⏳ AI กำลังสรุป…";
-  const r = await postJSON("/api/ads/rank/ai", { rank:_arData }); creditAfter(r);
+  const r = await postJSON("/api/ads/rank/ai", { rank:_arData });
   b.disabled = false; b.textContent = o;
   $("arAIOut").innerHTML = r.error ? `<div class="panel" style="color:#f87171;font-size:13px">${escapeHtml(r.error)}</div>`
     : `<div class="panel" style="border:1px solid #7c3aed88"><b style="color:#c4b5fd">✨ AI Advisor</b><div style="font-size:13px;color:#cbd5e1;line-height:1.7;margin-top:6px">${mdLite(r.text)}</div></div>`;
 });
-
-/* ---------- Credits ---------- */
-let _credits = null;
-async function loadCredits(){
-  try { _credits = await (await fetch("/api/credits")).json(); } catch(e){ return; }
-  const c = _credits;
-  $("creditNum").textContent = c.balance;
-  $("creditBar").style.width = Math.min(100, c.monthly_quota ? c.monthly_left / c.monthly_quota * 100 : 0) + "%";
-  $("creditNum").style.color = c.balance <= 3 ? "#f87171" : "#14b8a6";
-}
-async function creditConfirm(kind){
-  if (!_credits) await loadCredits();
-  const c = _credits && _credits.costs && _credits.costs[kind]; if (!c) return true;
-  if (_credits.balance < c.cost){ toastNote(`เครดิตไม่พอ — ${c.name} ใช้ ${c.cost} เครดิต เหลือ ${_credits.balance}`,"#ef4444"); openCreditHistory(); return false; }
-  return confirm(`${c.name} ใช้ ${c.cost} เครดิต\nคงเหลือ ${_credits.balance} → ${_credits.balance - c.cost} เครดิต\n\nถ้างานไม่สำเร็จ ระบบคืนเครดิตให้อัตโนมัติ — ดำเนินการต่อ?`);
-}
-function creditAfter(r){
-  if (r && r.refunded) toastNote("งานไม่สำเร็จ — คืนเครดิตให้แล้ว","#f59e0b");
-  if (r && r.code === "NO_CREDIT") openCreditHistory();
-  loadCredits();
-}
-$("creditMeter").addEventListener("mouseenter", () => {
-  if (!_credits) return; const c = _credits, tip = $("creditTip");
-  tip.innerHTML = `<div style="font-weight:800;font-size:13px;margin-bottom:6px">🪙 เครดิตใช้กับงาน AI วิเคราะห์</div>
-    <div style="display:flex;justify-content:space-between"><span>เครดิตรายเดือน</span><b>${c.monthly_left} / ${c.monthly_quota}</b></div>
-    <div style="display:flex;justify-content:space-between"><span>เครดิตเติมเงิน</span><b>${c.topup}</b></div>
-    <div style="display:flex;justify-content:space-between;margin-bottom:8px"><span>รีเซ็ตรายเดือน</span><b>${c.reset_on}</b></div>
-    ${Object.values(c.costs).map(x => `<div style="display:flex;justify-content:space-between;border-top:1px solid #374151;padding-top:5px;margin-top:5px"><span>${escapeHtml(x.name)}</span><b style="color:#fbbf24">${x.cost} เครดิต</b></div>`).join("")}
-    <div style="opacity:.7;margin-top:8px">เมนูอื่นไม่ใช้เครดิต · งานไม่สำเร็จคืนให้อัตโนมัติ · คลิกดูประวัติ</div>`;
-  const r = $("creditMeter").getBoundingClientRect();
-  tip.hidden = false;
-  tip.style.left = Math.min(r.right + 10, innerWidth - 316) + "px";
-  tip.style.top = Math.max(10, Math.min(r.top - 60, innerHeight - tip.offsetHeight - 10)) + "px";
-});
-$("creditMeter").addEventListener("mouseleave", () => { $("creditTip").hidden = true; });
-$("creditMeter").addEventListener("click", () => { $("creditTip").hidden = true; openCreditHistory(); });
-async function openCreditHistory(){
-  let d; try { d = await (await fetch("/api/credits/history")).json(); } catch(e){ return; }
-  const kindTxt = {monthly:"รายเดือน", refund:"คืนเครดิต", topup:"เติมเครดิต", adjust:"ปรับยอด"};
-  $("genTitle").textContent = "🕘 ประวัติการใช้เครดิต";
-  $("genBody").innerHTML = `
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;text-align:center">
-      <div style="background:#f1f5f9;border-radius:10px;padding:8px"><div style="font-size:11px;color:#64748b">คงเหลือ</div><b style="font-size:20px">${d.balance}</b></div>
-      <div style="background:#f1f5f9;border-radius:10px;padding:8px"><div style="font-size:11px;color:#64748b">รายเดือน</div><b style="font-size:20px">${d.monthly_left}/${d.monthly_quota}</b></div>
-      <div style="background:#f1f5f9;border-radius:10px;padding:8px"><div style="font-size:11px;color:#64748b">เติมเงิน</div><b style="font-size:20px">${d.topup}</b></div>
-    </div>
-    <div style="font-size:12px;color:#64748b;margin-bottom:8px">เครดิตรายเดือนรีเซ็ตวันที่ ${d.reset_on} · ใช้เครดิตรายเดือนก่อน แล้วค่อยใช้เครดิตเติมเงิน (ไม่มีวันหมดอายุ)</div>
-    <div style="max-height:340px;overflow:auto">${(d.history||[]).map(h => `
-      <div style="display:flex;gap:8px;align-items:center;padding:8px 4px;border-top:1px solid #e5e7eb;font-size:13px">
-        <div style="flex:1;min-width:0"><div style="font-weight:700">${escapeHtml(h.note || kindTxt[h.kind] || h.kind)}${h.refunded?' <span style="font-size:11px;color:#f59e0b">(คืนแล้ว)</span>':''}</div>
-          <div style="font-size:11px;color:#94a3b8">${escapeHtml((h.ts||"").replace("T"," ").slice(0,16))}</div></div>
-        <b style="color:${h.delta<0?'#dc2626':'#16a34a'}">${h.delta>0?'+':''}${h.delta}</b>
-        <span style="width:44px;text-align:right;color:#64748b;font-size:12px">${h.balance}</span>
-      </div>`).join("") || '<div style="color:#94a3b8;font-size:13px">ยังไม่มีรายการ</div>'}</div>`;
-  openModal("genModal");
-}
 
 /* ---------- User menu ---------- */
 async function loadUserCard(){
@@ -6601,7 +6528,6 @@ $("userMenu").addEventListener("click", e => {
   const act = it.dataset.act; userMenuToggle(false);
   if (!$("tourLayer").hidden && act !== "tour") tourEnd();
   if (act === "theme") $("themeToggle").click();
-  if (act === "credits") openCreditHistory();
   if (act === "meta") showView("ads");
   if (act === "keys") showView("admin");
   if (act === "password" || act === "settings") showView("settings");
@@ -6609,7 +6535,7 @@ $("userMenu").addEventListener("click", e => {
   if (act === "tour") tourStart();
   if (act === "logout") $("logout").click();
 });
-loadCredits(); loadUserCard();
+loadUserCard();
 
 /* ---------- Export Ads Report ---------- */
 async function loadAdReport(){
@@ -6673,10 +6599,8 @@ const TOUR = [
    text:"จัดอันดับตามเป้าหมายที่คุณยิง — <b>ยอดซื้อ, Leads, ทักแชท, การมีส่วนร่วม, วิดีโอ</b><br>• <b>Top / Bottom Rank</b> • <b>Rising Stars</b> น่าเพิ่มงบ • <b>Audience Growth</b> • <b>Benchmark</b> จากข้อมูลของคุณเอง<div style='margin-top:10px;background:#1f2937;border-radius:10px;padding:8px 10px'>✨ อยากได้บทสรุปเร็วๆ กดปุ่ม <b>AI Advisor</b></div>"},
   {sel:['.menu-item[data-view="adreport"]'], open:["adsGroup"], cat:"REPORTS", title:"อยากได้ตัวเลขไปทำรายงานต่อ",
    text:"<b>Export Ads Report</b> ดึงรายงานระดับแคมเปญ, ชุดโฆษณา และโฆษณา ดูบนเว็บ หรือดาวน์โหลดเป็นไฟล์ CSV"},
-  {sel:["#creditMeter"], cat:"", title:"เครดิตใช้กับงาน AI วิเคราะห์", credits:true,
-   text:"เมนูส่วนใหญ่ไม่ใช้เครดิตเลย หักเฉพาะงานเหล่านี้"},
   {sel:['#userMenu .um-item[data-act="help"]'], menu:true, title:"ติดตรงไหน คู่มืออยู่ตรงนี้",
-   text:"กด <b>คู่มือและความช่วยเหลือ</b> เปิดคู่มือการใช้งานได้ครบทุกเมนู และกลับมาดูทัวร์นี้อีกครั้งได้จากเมนูนี้เช่นกัน<div style='opacity:.7;margin-top:8px;font-size:13px'>เมนูนี้ยังมี ประวัติเครดิต, บัญชีโฆษณาและเพจ, คีย์ API, เปลี่ยนรหัสผ่าน และธีม</div>"},
+   text:"กด <b>คู่มือและความช่วยเหลือ</b> เปิดคู่มือการใช้งานได้ครบทุกเมนู และกลับมาดูทัวร์นี้อีกครั้งได้จากเมนูนี้เช่นกัน<div style='opacity:.7;margin-top:8px;font-size:13px'>เมนูนี้ยังมี บัญชีโฆษณาและเพจ, คีย์ API, เปลี่ยนรหัสผ่าน และธีม</div>"},
 ];
 let _tourI = 0;
 function tourTargets(step){
@@ -6695,9 +6619,6 @@ function tourShow(i){
     $("tourStep").innerHTML = `${i+1} / ${TOUR.length}${st.cat?` <span style="color:#9ca3af;margin-left:6px">${st.cat}</span>`:""}`;
     const alt = st.alt && st.alt.when() ? st.alt : null;
     $("tourTitle").textContent = (alt||st).title; $("tourText").innerHTML = (alt||st).text;
-    if (st.credits && _credits) $("tourText").innerHTML += `<div style="margin-top:10px;border:1px solid #374151;border-radius:12px;overflow:hidden">${Object.values(_credits.costs).map(x =>
-      `<div style="display:flex;align-items:center;gap:10px;padding:9px 12px;border-top:1px solid #1f2937"><div style="flex:1"><b>${escapeHtml(x.name)}</b><div style="font-size:12px;opacity:.7">${escapeHtml(x.desc)}</div></div><span style="border:1px solid #a16207;color:#fbbf24;border-radius:999px;padding:3px 10px;font-size:12px;white-space:nowrap">🪙 ${x.cost} เครดิต</span></div>`).join("")}</div>
-      <div style="font-size:12px;opacity:.7;margin-top:8px">ถ้างานไม่สำเร็จ ระบบคืนเครดิตให้ · ชี้เมาส์ที่แถบนี้เพื่อดูรายละเอียดเครดิต</div>`;
     $("tourDots").innerHTML = TOUR.map((_,j) => `<span style="height:6px;border-radius:3px;background:${j===i?'#fbbf24':'#4b5563'};width:${j===i?18:6}px;transition:width .2s"></span>`).join("");
     $("tourPrev").style.display = i ? "" : "none";
     $("tourNext").textContent = i === TOUR.length-1 ? "เริ่มใช้งานเลย" : "ถัดไป";
@@ -6908,13 +6829,11 @@ $("reFile") && $("reFile").addEventListener("change", async e => {
 $("reGo") && $("reGo").addEventListener("click", async () => {
   const url = $("reUrl").value.trim(), text = $("reText").value.trim(), goal = $("reGoal").value.trim();
   if (!_reImgs && !url && !text){ toastNote("ใส่รูป/วิดีโอ ลิงก์ หรือข้อความ อย่างน้อย 1 อย่าง","#f59e0b"); return; }
-  if (!(await creditConfirm("reverse"))) return;
   const b = $("reGo"), o = b.textContent; b.disabled = true; b.textContent = "⏳ AI กำลังแกะ… (อาจใช้ 30-90 วินาที)";
   $("reOut").innerHTML = "";
   let rr;
   try { rr = await postJSON("/api/reverse/run", { kind:_reKind, url, text, goal, images:_reImgs || [] }); }
   catch(e){ rr = { error: "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้" }; }
-  creditAfter(rr);
   b.disabled = false; b.textContent = o;
   if (rr.error){ $("reOut").innerHTML = `<span style="color:#ef4444;font-size:13px">${escapeHtml(rr.error)}</span>`; return; }
   reRender(rr.job.result); toastNote("แกะเสร็จแล้ว 🧩","#22c55e"); loadReverse();
@@ -7939,8 +7858,7 @@ $("adsImgGo").addEventListener("click", async () => {
 $("adsMode").addEventListener("change", e => postJSON("/api/ads/settings", { mode: e.target.value }).then(() => toastNote("เปลี่ยนโหมดแล้ว", "#22c55e")));
 $("adsReview").addEventListener("click", async () => {
   const b = $("adsReview"), o = b.textContent; b.disabled = true; b.textContent = "⏳ AI กำลังตรวจ…";
-  if (!(await creditConfirm("ads_review"))) return;
-  const r = await postJSON("/api/ads/review", {}); creditAfter(r);
+  const r = await postJSON("/api/ads/review", {});
   if (r.error) toastNote(r.error, "#f59e0b"); else toastNote("ตรวจเสร็จ — ดูคำแนะนำด้านล่าง", "#22c55e");
   b.disabled = false; b.textContent = o; loadAds();
 });
