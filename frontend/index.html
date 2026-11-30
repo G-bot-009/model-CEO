@@ -503,6 +503,7 @@
       <div class="menu-item" data-view="automation"><span class="ico">🚀</span><span class="label">Automation</span></div>
       <div class="menu-item" data-view="tradebot"><span class="ico">🤖</span><span class="label">บอทเทรด (Bot)</span></div>
       <div class="menu-item" data-view="content"><span class="ico">🏭</span><span class="label">โรงงานคอนเทนต์</span></div>
+      <div class="menu-item" data-view="reverse"><span class="ico">🧩</span><span class="label">Reverse Engineer</span></div>
       <div class="menu-group" id="studioGroup">
         <div class="menu-item ads-parent" id="studioParent">
           <span class="ico">🎨</span><span class="label">Studio AI</span>
@@ -1428,6 +1429,37 @@
 
         <div class="panel"><h3>🖼️ ภาพที่สร้างไว้</h3>
           <div id="iaList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px"></div>
+        </div>
+      </section>
+
+      <!-- REVERSE ENGINEER -->
+      <section class="view" id="view-reverse">
+        <h2 style="color:#fff;margin:0 0 6px">🧩 Reverse Engineer</h2>
+        <p style="color:#94a3b8;font-size:13px;margin:0 0 14px">ส่งของที่มีอยู่แล้วให้ AI แกะ — <b>รูป/โฆษณา, เว็บไซต์, โพสต์/สคริปต์, ธุรกิจ หรือโค้ด</b> → ได้ว่ามันสร้างยังไง, อะไรทำให้ได้ผล และ <b>สูตรพร้อมใช้</b> สำหรับทำของคุณเอง (ไม่ลอกตรงๆ)</p>
+
+        <div class="panel"><h3>1️⃣ จะแกะอะไร</h3>
+          <div id="reKinds" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+            <label class="qbtn" style="font-weight:700;background:#7c3aed;color:#fff;cursor:pointer">📷🎬 อัปโหลดรูป/วิดีโอ/สกรีนช็อต
+              <input id="reFile" type="file" accept="image/*,video/*" style="display:none">
+            </label>
+            <span id="reFileName" style="font-size:12px;color:#94a3b8"></span>
+            <button class="qbtn" id="reFileClear" style="display:none">✕ เอาออก</button>
+          </div>
+          <div id="reFilePrev" style="display:none;margin-bottom:8px"><img id="reFileImg" style="max-height:180px;max-width:100%;border-radius:10px;border:1px solid #1e293b"></div>
+          <input id="reUrl" class="numfld" style="margin:0 0 8px" placeholder="🔗 ลิงก์เว็บไซต์ / landing page (ไม่บังคับ) เช่น https://example.com">
+          <textarea id="reText" class="numfld" style="min-height:90px;margin:0;font-family:inherit" placeholder="หรือวางข้อความ: แคปชั่น, สคริปต์วิดีโอ, คำอธิบายธุรกิจ, โค้ด ฯลฯ (ไม่บังคับ ถ้าใส่รูปหรือลิงก์แล้ว)"></textarea>
+        </div>
+
+        <div class="panel"><h3>2️⃣ จะเอาไปทำอะไร</h3>
+          <input id="reGoal" class="numfld" style="margin:0 0 10px" placeholder="เช่น 'ทำโฆษณาร้านกาแฟของฉัน', 'ทำ landing page ขายคอร์สออนไลน์', 'เข้าใจว่าระบบนี้ทำงานยังไง'">
+          <button class="send" id="reGo" style="padding:10px 22px">🧩 Reverse Engineer เลย</button>
+          <span style="font-size:11px;color:#64748b;margin-left:8px">ใช้คีย์/โมเดลของเอเจนต์ Researcher</span>
+          <div id="reOut" style="margin-top:14px"></div>
+        </div>
+
+        <div class="panel"><h3>🗂️ ประวัติการแกะ</h3>
+          <div id="reList" style="display:flex;flex-direction:column;gap:8px"></div>
         </div>
       </section>
 
@@ -5855,7 +5887,7 @@ function showView(v) {
   document.querySelectorAll(".menu-item").forEach(m => m.classList.toggle("active", m.dataset.view===v));
   if (["ads","adlibrary","autopost"].includes(v)) $("adsGroup") && $("adsGroup").classList.add("open");
   if (["music","imageai","veo","editor","model3d"].includes(v)) $("studioGroup") && $("studioGroup").classList.add("open");
-  $("topTitle").textContent = { dashboard:"Dashboard", console:"CEO Console", jarvis:"Jarvis", agents:"Agents", agent:"รายงานเอเจนต์", tasks:"Tasks", connectors:"Connectors", social:"Social", inbox:"Social Inbox", automation:"Automation", tradebot:"บอทเทรด", content:"โรงงานคอนเทนต์", music:"Music AI", imageai:"Image AI", bio:"Bio Link Page", ads:"Ads Manager", projects:"โปรเจกต์", history:"History", tokens:"Token Usage", admin:"Admin Usage", n8n:"n8n Automations", settings:"Settings" }[v] || v;
+  $("topTitle").textContent = { dashboard:"Dashboard", console:"CEO Console", jarvis:"Jarvis", agents:"Agents", agent:"รายงานเอเจนต์", tasks:"Tasks", connectors:"Connectors", social:"Social", inbox:"Social Inbox", automation:"Automation", tradebot:"บอทเทรด", content:"โรงงานคอนเทนต์", reverse:"Reverse Engineer", music:"Music AI", imageai:"Image AI", bio:"Bio Link Page", ads:"Ads Manager", projects:"โปรเจกต์", history:"History", tokens:"Token Usage", admin:"Admin Usage", n8n:"n8n Automations", settings:"Settings" }[v] || v;
   if (v === "console") { loadConsole(); refreshPause(); }
   if (v === "jarvis") loadJarvis();
   if (v === "connectors") loadConnectors();
@@ -5865,6 +5897,7 @@ function showView(v) {
   if (v === "content") loadContentFactory();
   if (v === "music") loadMusic();
   if (v === "imageai") loadImageAI();
+  if (v === "reverse") loadReverse();
   if (v === "veo") loadVeo(); else veoStopPoll();
   if (v === "editor") loadEditor(); else edStopPoll();
   if (v === "model3d") loadM3d(); else tdStopPoll();
@@ -6224,6 +6257,106 @@ $("alImitateGo") && $("alImitateGo").addEventListener("click", async () => {
   alRenderImitate(out, rr);
 });
 
+/* ---------- Reverse Engineer ---------- */
+let _reKind = "auto", _reImgs = null, _reJobs = [];
+const RE_KIND_ICON = {auto:"✨",image:"🖼️",web:"🌐",content:"📝",business:"💼",code:"💻"};
+function reRenderKinds(kinds){
+  const box = $("reKinds"); if (!box) return;
+  box.innerHTML = Object.entries(kinds).map(([k,l]) =>
+    `<button class="qbtn re-kind" data-k="${k}" style="${k===_reKind?'background:#7c3aed;color:#fff':''}">${RE_KIND_ICON[k]||""} ${escapeHtml(l)}</button>`).join("");
+  box.querySelectorAll(".re-kind").forEach(b => b.onclick = () => { _reKind = b.dataset.k; reRenderKinds(kinds); });
+}
+let _reKinds = {};
+async function loadReverse(){
+  let d; try { d = await (await fetch("/api/reverse/board")).json(); } catch(e){ return; }
+  _reKinds = d.kinds || {}; reRenderKinds(_reKinds);
+  _reJobs = d.jobs || [];
+  const list = $("reList");
+  if (!_reJobs.length){ list.innerHTML = '<div style="color:#64748b;font-size:13px">ยังไม่มี — ลองแกะอะไรสักอย่างด้านบน</div>'; return; }
+  list.innerHTML = _reJobs.map(j => `
+    <div style="display:flex;gap:10px;align-items:center;background:#0b1220;border:1px solid #1e293b;border-radius:10px;padding:8px 10px">
+      ${j.thumb ? `<img src="${j.thumb}" style="width:44px;height:44px;object-fit:cover;border-radius:6px">` : `<div style="width:44px;height:44px;display:grid;place-items:center;font-size:22px">${RE_KIND_ICON[j.result.detected_kind||j.kind]||"🧩"}</div>`}
+      <div style="flex:1;min-width:0">
+        <div style="color:#e2e8f0;font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(j.title||"(ไม่มีชื่อ)")}</div>
+        <div style="color:#64748b;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(j.source)}${j.goal?" · 🎯 "+escapeHtml(j.goal):""} · ${escapeHtml((j.created_at||"").slice(0,16).replace("T"," "))}</div>
+      </div>
+      <button class="qbtn re-open" data-id="${j.id}">เปิดดู</button>
+      <button class="qbtn re-del" data-id="${j.id}" title="ลบ">🗑️</button>
+    </div>`).join("");
+  list.querySelectorAll(".re-open").forEach(b => b.onclick = () => {
+    const j = _reJobs.find(x => x.id === +b.dataset.id); if (!j) return;
+    reRender(j.result); $("reOut").scrollIntoView({behavior:"smooth", block:"start"});
+  });
+  list.querySelectorAll(".re-del").forEach(b => b.onclick = async () => {
+    if (!confirm("ลบรายการนี้?")) return;
+    await postJSON("/api/reverse/delete", {id:+b.dataset.id}); loadReverse();
+  });
+}
+function reRender(r){
+  const out = $("reOut");
+  if (!r){ out.innerHTML = ""; return; }
+  if (r.raw){ out.innerHTML = `<div style="font-size:13px;color:#cbd5e1;line-height:1.6">${mdLite(r.raw)}</div>`; return; }
+  const sec = (t, body) => body ? `<div style="margin-top:12px"><div style="color:#fff;font-weight:800;font-size:14px;margin-bottom:6px">${t}</div>${body}</div>` : "";
+  const ol = a => (a&&a.length) ? `<ol style="margin:0;padding-left:20px;color:#cbd5e1;font-size:13px;line-height:1.7">${a.map(x=>`<li>${escapeHtml(x)}</li>`).join("")}</ol>` : "";
+  const ul = a => (a&&a.length) ? `<ul style="margin:0;padding-left:20px;color:#cbd5e1;font-size:13px;line-height:1.7">${a.map(x=>`<li>${escapeHtml(x)}</li>`).join("")}</ul>` : "";
+  const elems = (r.key_elements||[]).length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px">${r.key_elements.map(e=>
+      `<div style="background:#0b1220;border:1px solid #1e293b;border-radius:10px;padding:8px 10px"><div style="color:#c4b5fd;font-weight:700;font-size:13px">${escapeHtml(e.name)}</div><div style="color:#94a3b8;font-size:12px;margin-top:2px">${escapeHtml(e.detail)}</div></div>`).join("")}</div>` : "";
+  const prompt = (label, txt, cls, color) => txt ? `<div style="background:#0b1220;border:1px solid #1e293b;border-radius:10px;padding:8px 10px;margin-top:6px">
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px"><b style="color:#fff;font-size:13px">${label}</b><span style="flex:1"></span>
+        <button class="qbtn ${cls}" style="background:${color};color:#fff">ใช้พรอมต์นี้ →</button></div>
+      <div style="color:#94a3b8;font-size:12px">${escapeHtml(txt)}</div></div>` : "";
+  out.innerHTML = `
+    <div style="background:#0f1b33;border:1px solid #7c3aed55;border-radius:14px;padding:14px">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span style="font-size:22px">${RE_KIND_ICON[r.detected_kind]||"🧩"}</span>
+        <div style="color:#fff;font-weight:800;font-size:16px;flex:1">${escapeHtml(r.title)}</div>
+      </div>
+      ${r.summary ? `<div style="color:#cbd5e1;font-size:13px;margin-top:6px;line-height:1.6">${escapeHtml(r.summary)}</div>` : ""}
+      ${sec("🛠️ สร้างขึ้นมายังไง (ทีละขั้น)", ol(r.how_built))}
+      ${sec("🧱 องค์ประกอบสำคัญ", elems)}
+      ${sec("💡 ทำไมถึงได้ผล", ul(r.why_it_works))}
+      ${r.recipe ? sec(`📋 สูตรสำหรับทำของคุณเอง <button class="qbtn" id="reCopy" style="margin-left:6px">คัดลอก</button>`,
+          `<pre style="white-space:pre-wrap;word-break:break-word;background:#0b1220;border:1px solid #1e293b;border-radius:10px;padding:10px;color:#e2e8f0;font-size:12px;margin:0;max-height:420px;overflow:auto">${escapeHtml(r.recipe)}</pre>`) : ""}
+      ${(r.image_prompt||r.video_prompt) ? sec("🎨 พรอมต์สร้างสื่อ", prompt("🖼️ ภาพ", r.image_prompt, "re-img", "#7c3aed") + prompt("🎬 วิดีโอ", r.video_prompt, "re-vid", "#0ea5e9")) : ""}
+      ${sec("🚀 ทำอะไรต่อ", ol(r.next_steps))}
+    </div>`;
+  const cp = $("reCopy"); if (cp) cp.onclick = () => { navigator.clipboard.writeText(r.recipe).then(() => toastNote("คัดลอกสูตรแล้ว ✅","#22c55e")); };
+  const ib = out.querySelector(".re-img"); if (ib) ib.onclick = () => alMakeImage(r.image_prompt);
+  const vb = out.querySelector(".re-vid"); if (vb) vb.onclick = () => alMakeVideo(r.video_prompt);
+}
+function reClearFile(){
+  _reImgs = null; $("reFile").value = ""; $("reFilePrev").style.display = "none";
+  $("reFileName").textContent = ""; $("reFileClear").style.display = "none";
+}
+$("reFileClear") && $("reFileClear").addEventListener("click", reClearFile);
+$("reFile") && $("reFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  _reImgs = null;
+  if (f.type.startsWith("video/")){
+    $("reFileName").textContent = "⏳ กำลังดึงเฟรมจากวิดีโอ…";
+    const frames = await alExtractFrames(f, 5);
+    if (!frames.length){ $("reFileName").textContent = "อ่านวิดีโอไม่ได้ — ลองแคปเป็นรูปแทน"; return; }
+    _reImgs = frames; $("reFileImg").src = frames[0];
+    $("reFileName").textContent = `🎬 ${f.name} — ดึงมา ${frames.length} เฟรม`;
+  } else {
+    const data = await new Promise(res => { const rd = new FileReader(); rd.onload = () => res(rd.result); rd.readAsDataURL(f); });
+    _reImgs = [data]; $("reFileImg").src = data; $("reFileName").textContent = "📷 " + f.name;
+  }
+  $("reFilePrev").style.display = "block"; $("reFileClear").style.display = "";
+});
+$("reGo") && $("reGo").addEventListener("click", async () => {
+  const url = $("reUrl").value.trim(), text = $("reText").value.trim(), goal = $("reGoal").value.trim();
+  if (!_reImgs && !url && !text){ toastNote("ใส่รูป/วิดีโอ ลิงก์ หรือข้อความ อย่างน้อย 1 อย่าง","#f59e0b"); return; }
+  const b = $("reGo"), o = b.textContent; b.disabled = true; b.textContent = "⏳ AI กำลังแกะ… (อาจใช้ 30-90 วินาที)";
+  $("reOut").innerHTML = "";
+  let rr;
+  try { rr = await postJSON("/api/reverse/run", { kind:_reKind, url, text, goal, images:_reImgs || [] }); }
+  catch(e){ rr = { error: "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้" }; }
+  b.disabled = false; b.textContent = o;
+  if (rr.error){ $("reOut").innerHTML = `<span style="color:#ef4444;font-size:13px">${escapeHtml(rr.error)}</span>`; return; }
+  reRender(rr.job.result); toastNote("แกะเสร็จแล้ว 🧩","#22c55e"); loadReverse();
+});
+
 /* ---------- คู่มือใช้งาน ---------- */
 const GUIDE = [
   {ic:"🗺️",c:"#3b82f6",t:"Dashboard · CEO Console · Jarvis",s:["พิมพ์สั่งงานในช่องล่าง เช่น “ช่วยวางแผนการตลาดร้านกาแฟ”","CEO (Mochi) แตกงาน → มอบทีมเอเจนต์ทำ → สรุปให้","Jarvis = ผู้ช่วยส่วนตัว สั่งงานเร็วๆ ได้เลย"]},
@@ -6231,6 +6364,7 @@ const GUIDE = [
   {ic:"📂",c:"#a855f7",t:"Project (งานหลายขั้น)",s:["เลือกแม่แบบ (SEO/Ads) หรือสร้างเอง","แต่ละขั้นมอบเอเจนต์ที่เหมาะ → กดรันทีละขั้น หรือรันทั้งหมด","มีหลอดความคืบหน้า + สรุปจาก CEO ท้ายงาน"]},
   {ic:"📣",c:"#1877F2",t:"Ads Manager + Autopilot",s:["เชื่อม Facebook สูงสุด 10 บัญชี (ลูกค้าแชร์บัญชี → ใส่ Ad Account ID)","กด 🔍 ตรวจวันนี้ → AI แนะนำ หยุด/เพิ่มงบ/คงไว้","Autopilot A: จัดการงบอัตโนมัติ+Kill-switch · B: สร้างแคมเปญเอง+A/B+แนบรูป","🖼️ ตรวจรูปก่อนยิง: เช็คโอกาสผ่านรีวิว Meta"]},
   {ic:"🏭",c:"#ef4444",t:"โรงงานคอนเทนต์",s:["ตั้งกฎ (โพสต์/วัน, โทน) → AI เขียนแคปชั่น+ทำภาพ","โหมดร่าง = รออนุมัติ · อัตโนมัติ = โพสต์เอง","คลิกรูปดูใหญ่ได้ · รูปไม่สำเร็จจะแจ้งเตือน ไม่โพสต์มั่ว"]},
+  {ic:"🧩",c:"#7c3aed",t:"Reverse Engineer",s:["อัปโหลดรูป/วิดีโอ วางลิงก์เว็บ หรือวางข้อความ/โค้ด","บอกว่าจะเอาไปทำอะไร → AI แกะว่าสร้างยังไง + ทำไมได้ผล","ได้สูตรพร้อมใช้ + ส่งพรอมต์ไป Image AI / VDO AI ได้ในคลิกเดียว"]},
   {ic:"🖼️",c:"#22c55e",t:"Image AI · 🎵 Music AI",s:["เลือก provider (OpenAI/Gemini/Stability) + ใส่คีย์","พิมพ์คำอธิบาย → สร้างภาพ/เพลงจริง","เก็บประวัติ + ดาวน์โหลดได้"]},
   {ic:"🔗",c:"#f59e0b",t:"Bio Link Page",s:["สร้างเพจรวมลิงก์ (เหมือน Linktree) มี slug ของตัวเอง","เพิ่ม/แก้ลิงก์ + ดูสถิติคลิก/วิว","แชร์ลิงก์ iamceo.ai/ชื่อเพจ"]},
   {ic:"🤖",c:"#10b981",t:"บอทเทรด (Bot)",s:["เดโม่ (paper) ก่อน → ค่อยเชื่อม Binance/Bybit/MT5","ตั้ง TP 3 ไม้, SL→ทุน, เป้า/ลิมิตขาดทุนต่อวัน","ดูกราฟเรียลไทม์ตอนเทรด · ไม่การันตีกำไร"]},

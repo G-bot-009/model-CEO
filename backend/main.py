@@ -35,6 +35,7 @@ from . import content_factory
 from . import media
 from . import projects as projects_mod
 from . import ads
+from . import reverse as reverse_mod
 from .agents import AGENTS, JARVIS, all_agents, compose_custom_system, SPECIALIST_FOOTER as _SPECIALIST_FOOTER
 from .orchestrator import Orchestrator, get_model, set_model, thinking_kwargs
 
@@ -2531,6 +2532,105 @@ async def imageai_generate(p: dict) -> dict:
 @app.post("/api/imageai/delete")
 async def imageai_delete(p: dict) -> dict:
     db.image_delete(int(p.get("id")))
+    return {"ok": True}
+
+
+# ============================ Reverse Engineer ==============================
+def _image_blocks(raw_imgs: list, limit: int = 6) -> list:
+    """data-URI images → Anthropic image content blocks (size-capped)."""
+    blocks, total = [], 0
+    for img in raw_imgs[:limit]:
+        if not isinstance(img, str) or not img:
+            continue
+        media_type, b64 = "image/png", img
+        if img.startswith("data:"):
+            try:
+                head, b64 = img.split(",", 1)
+                media_type = head.split(":", 1)[1].split(";", 1)[0] or "image/png"
+            except Exception:
+                continue
+        if media_type not in ("image/png", "image/jpeg", "image/gif", "image/webp"):
+            continue
+        total += len(b64)
+        if total > 14_000_000:
+            break
+        blocks.append({"type": "image", "source": {"type": "base64", "media_type": media_type, "data": b64}})
+    return blocks
+
+
+def _reverse_row(r: dict) -> dict:
+    try:
+        res = json.loads(r.get("result") or "{}")
+    except Exception:
+        res = {}
+    return {"id": r["id"], "kind": r.get("kind"), "source": r.get("source") or "",
+            "goal": r.get("goal") or "", "title": r.get("title") or "",
+            "thumb": r.get("thumb") or "", "created_at": r.get("created_at"), "result": res}
+
+
+@app.get("/api/reverse/board")
+async def reverse_board() -> dict:
+    return {"kinds": reverse_mod.KINDS, "jobs": [_reverse_row(r) for r in db.reverse_list()]}
+
+
+@app.post("/api/reverse/run")
+async def reverse_run(p: dict) -> dict:
+    """Reverse-engineer an image/video frames, a URL, or pasted text/code."""
+    import asyncio
+    kind = (p.get("kind") or "auto").strip()
+    goal = (p.get("goal") or "").strip()[:1000]
+    text = (p.get("text") or "").strip()
+    url = (p.get("url") or "").strip()
+    raw_imgs = p.get("images") or ([p["image"]] if p.get("image") else [])
+    blocks = _image_blocks(raw_imgs)
+    if raw_imgs and not blocks:
+        return {"error": "รูปไม่ถูกต้อง หรือใหญ่เกินไป (รองรับ PNG/JPG/GIF/WebP)"}
+    if not (blocks or text or url):
+        return {"error": "ใส่อย่างน้อย 1 อย่าง: อัปโหลดรูป/วิดีโอ, วางลิงก์ หรือวางข้อความ/โค้ด"}
+
+    parts = []
+    if url:
+        try:
+            parts.append(await asyncio.to_thread(reverse_mod.fetch_page, url))
+            if kind == "auto" and not blocks and not text:
+                kind = "web"
+        except Exception as exc:
+            return {"error": str(exc)}
+    if text:
+        parts.append(("เนื้อหาที่ผู้ใช้วาง:\n" if url else "") + text[:30_000])
+    if blocks and len(blocks) > 1:
+        parts.append(f"(แนบภาพมา {len(blocks)} ภาพ — ถ้าเป็นเฟรมจากวิดีโอ ภาพเรียงตามเวลา)")
+    prompt = reverse_mod.build_prompt(kind, goal, "\n\n".join(parts))
+
+    agent = "research"
+    model = model_for_agent(agent)
+    try:
+        resp = await client_for_agent(agent).messages.create(
+            model=model, max_tokens=8000, **thinking_kwargs(model),
+            messages=[{"role": "user", "content": blocks + [{"type": "text", "text": prompt}]}])
+        txt = "".join(b.text for b in resp.content if b.type == "text")
+        try:
+            db.save_token_usage(db.get_or_create_current()["id"], agent,
+                                resp.usage.input_tokens, resp.usage.output_tokens)
+        except Exception:
+            pass
+    except Exception as exc:
+        return {"error": _friendly_err(exc)}
+    data = _parse_json(txt)
+    result = reverse_mod.normalize(data) if data else {"title": "ผลการ Reverse Engineer", "raw": txt}
+
+    # keep a small thumbnail reference (first image) so history is recognisable
+    thumb = raw_imgs[0] if raw_imgs and len(raw_imgs[0]) < 400_000 else ""
+    source = url or (text[:200] if text else (f"{len(blocks)} ภาพ" if blocks else ""))
+    rid = db.reverse_add(kind, source, goal, result.get("title", ""), thumb,
+                         json.dumps(result, ensure_ascii=False))
+    row = next((r for r in db.reverse_list() if r["id"] == rid), None)
+    return {"ok": True, "job": _reverse_row(row) if row else {"id": rid, "result": result}}
+
+
+@app.post("/api/reverse/delete")
+async def reverse_delete(p: dict) -> dict:
+    db.reverse_delete(int(p.get("id")))
     return {"ok": True}
 
 

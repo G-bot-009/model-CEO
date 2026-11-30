@@ -1715,6 +1715,33 @@ def image_delete(tid) -> None:
         c.execute("DELETE FROM image_tracks WHERE id=?", (tid,))
 
 
+# --- Reverse Engineer jobs --------------------------------------------------
+def _reverse_table(c) -> None:
+    c.execute(
+        "CREATE TABLE IF NOT EXISTS reverse_jobs ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, source TEXT, goal TEXT, "
+        "title TEXT, thumb TEXT, result TEXT, created_at TEXT)")
+
+def reverse_add(kind, source, goal, title, thumb, result_json) -> int:
+    with _conn() as c:
+        _reverse_table(c)
+        cur = c.execute(
+            "INSERT INTO reverse_jobs (kind, source, goal, title, thumb, result, created_at) "
+            "VALUES (?,?,?,?,?,?,?)", (kind, source, goal, title, thumb, result_json, _now()))
+        return cur.lastrowid
+
+def reverse_list(limit=30) -> list[dict]:
+    with _conn() as c:
+        _reverse_table(c)
+        return [dict(r) for r in c.execute(
+            "SELECT * FROM reverse_jobs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()]
+
+def reverse_delete(rid) -> None:
+    with _conn() as c:
+        _reverse_table(c)
+        c.execute("DELETE FROM reverse_jobs WHERE id=?", (rid,))
+
+
 # --- VEO / video tracks -----------------------------------------------------
 def video_add(prompt, provider, model, task_id) -> int:
     with _conn() as c:
